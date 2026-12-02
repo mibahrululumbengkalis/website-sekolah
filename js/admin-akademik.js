@@ -180,7 +180,7 @@ export function akademikTabs(ctx) {
     if ($("#mig")) $("#mig").onclick = lock(() => migrasiPresensi());
     $("#f-akad").addEventListener("submit", async e => {
       e.preventDefault();
-      try { await setDoc(doc(db, "akademik", "config"), { ...readForm(e.target, F), updatedAt: serverTimestamp() }, { merge: true }); window.__tapel = e.target.tapel.value.trim(); toast("Tersimpan"); } catch (err) { logErr(err); }
+      try { await setDoc(doc(db, "akademik", "config"), { ...readForm(e.target, F), updatedAt: serverTimestamp() }, { merge: true }); window.__tapel = e.target.tapel.value.trim(); window.dispatchEvent(new Event("cfg-changed")); toast("Tersimpan"); } catch (err) { logErr(err); }
     });
   }
 

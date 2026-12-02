@@ -1,11 +1,11 @@
 import {
   configured, db, auth, listCol, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp,
-  getCountFromServer, query, where, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail
+  getCountFromServer, query, where, getDocs, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail
 } from "./firebase.js";
 import { $, $$, esc, safeUrl, fmtDate, toast, compressImage, today } from "./util.js";
 import { DEFAULT_SETTINGS } from "./defaults.js";
 import { presensiTabs } from "./admin-presensi.js";
-import { akademikTabs } from "./admin-akademik.js";
+import { akademikTabs, cfg as akCfg } from "./admin-akademik.js";
 
 const root = $("#root");
 const state = { user: null, tab: "dashboard", counts: {}, admin: true, peran: [], canGuru: false };
@@ -244,10 +244,48 @@ async function loadCounts() {
     count("ppdb", where("status", "==", "baru")), count("pesan", where("dibaca", "==", false))]);
   state.counts = { peng, guru, gal, ppdb, ppdbBaru, pesanBaru };
 }
+
+/* ---------- Tahun pelajaran & semester (bagian atas) ---------- */
+const canTP = () => state.admin || (state.peran || []).includes("operator");
+function tpOptions(cur) {
+  const y = new Date().getFullYear(); const set = new Set([cur]);
+  for (let i = -2; i <= 2; i++) set.add(`${y + i}/${y + i + 1}`);
+  return [...set].sort();
+}
+function tpHTML() {
+  const c = state.cfg || {}; const tp = c.tapel || "–", sm = c.semester || "Ganjil";
+  if (!canTP()) return `<span class="tp-pill" title="Tahun pelajaran & semester aktif">TP ${esc(tp)} · ${esc(sm)}</span>`;
+  return `<span class="tp" title="Tahun pelajaran & semester aktif"><select id="tp-t" aria-label="Tahun pelajaran">${tpOptions(tp).map(t => `<option ${t === tp ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><select id="tp-s" aria-label="Semester">${["Ganjil", "Genap"].map(t => `<option ${t === sm ? "selected" : ""}>${t}</option>`).join("")}</select></span>`;
+}
+function wireTP() {
+  const t = $("#tp-t"), s = $("#tp-s"); if (!t) return;
+  const save = async () => {
+    t.disabled = s.disabled = true;
+    try { await setDoc(doc(db, "akademik", "config"), { tapel: t.value, semester: s.value, updatedAt: serverTimestamp() }, { merge: true }); state.cfg = { ...state.cfg, tapel: t.value, semester: s.value }; window.__tapel = t.value; toast(`Periode aktif: TP ${t.value} · ${s.value}`); await renderTab(); }
+    catch (e) { toast(errMsg(e), "err"); t.value = state.cfg.tapel; s.value = state.cfg.semester; }
+    t.disabled = s.disabled = false;
+  };
+  t.onchange = save; s.onchange = save;
+}
+function wireBnav(groups) {
+  const nav = $("#bnav"), sheet = $("#bsheet"); if (!nav) return;
+  const close = () => { sheet.hidden = true; };
+  nav.onclick = e => {
+    const b = e.target.closest("[data-bg]"); if (!b) return;
+    const g = groups.find(x => x[0] === b.dataset.bg); if (!g) return;
+    if (g[2].length === 1) { location.hash = g[2][0]; close(); return; }
+    $("#bs-list").innerHTML = `<h4>${esc(g[0])}</h4>${g[2].map(k => `<a href="#${k}" class="${state.tab === k ? "on" : ""}">${esc((TABS.find(t => t[0] === k) || [])[1])}</a>`).join("")}`;
+    sheet.hidden = false;
+  };
+  sheet.onclick = e => { if (e.target === sheet || e.target.closest("a")) close(); };
+}
+
 async function shell() {
+  try { state.cfg = await akCfg(); } catch { state.cfg = {}; }
   if (state.admin) await loadCounts();
   const c = state.counts;
   const badge = k => k === "ppdb" && c.ppdbBaru ? `<span class="cnt">${c.ppdbBaru}</span>` : k === "pesan" && c.pesanBaru ? `<span class="cnt">${c.pesanBaru}</span>` : "";
+  const groups = MENU.map(([gl, gi, ks0]) => [gl, gi, ks0.filter(allowed)]).filter(g => g[2].length);
   const tglStr = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" }).format(new Date());
   const mail = (state.user && state.user.email) || "Admin";
   root.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand-a"><img src="icons/logo-192.png" alt=""><h2>${state.admin ? "Admin" : "Panel"} MI Bahrul Ulum</h2></div>
@@ -257,10 +295,13 @@ async function shell() {
       <div class="mg-b">${ks.map(k => `<a href="#${k}" data-t="${k}" class="${state.tab === k ? "on" : ""}"><span>${(TABS.find(t => t[0] === k) || [])[1]}</span>${badge(k)}</a>`).join("")}</div></div>`; }).join("")}</nav>
     <div class="foot-links"><a href="index.html" target="_blank" rel="noopener" title="Lihat website">${ico("ext")}<span>Lihat website</span></a>${state.canGuru ? `<a href="guru.html" title="Portal Guru">${ico("guru")}<span>Portal Guru</span></a>` : ""}<a href="#" id="logout" title="Keluar">${ico("out")}<span>Keluar</span></a></div></aside>
     <div class="scrim" id="scrim"></div>
-    <div class="content"><header class="topbar"><button class="menu-btn" id="menu" aria-label="Menu">${ico("menu")}</button><button class="collapse-btn" id="coll" aria-label="Ciutkan menu" title="Ciutkan / lebarkan menu">${ico("menu")}</button><span class="sp"></span>
+    <div class="content"><header class="topbar"><button class="menu-btn" id="menu" aria-label="Menu">${ico("menu")}</button><button class="collapse-btn" id="coll" aria-label="Ciutkan menu" title="Ciutkan / lebarkan menu">${ico("menu")}</button><span class="sp"></span>${tpHTML()}
       <span class="datepill">${ico("presensi")}<span>${esc(tglStr)}</span></span>
       <span class="avatar" title="${esc(mail)}">${esc(mail.charAt(0).toUpperCase())}</span></header>
-    <main class="main" id="main"></main></div></div>`;
+    <main class="main" id="main"></main></div></div>
+    <nav class="bnav" id="bnav" aria-label="Navigasi">${groups.map(([gl, gi, ks]) => `<button type="button" data-bg="${esc(gl)}" class="${ks.includes(state.tab) ? "on" : ""}">${ico(gi)}<span>${esc(gl)}</span></button>`).join("")}</nav>
+    <div class="bsheet" id="bsheet" hidden><div class="bs-in"><div id="bs-list"></div></div></div>`;
+  wireTP(); wireBnav(groups);
   const side = $("#side"), scrim = $("#scrim"), shellEl = $(".shell");
   try { if (localStorage.getItem("mibu-side") === "min") shellEl.classList.add("min"); } catch {}
   $("#coll").addEventListener("click", () => { shellEl.classList.toggle("min"); try { localStorage.setItem("mibu-side", shellEl.classList.contains("min") ? "min" : "full"); } catch {} });
@@ -296,6 +337,7 @@ async function renderTab() {
     else if (AK[state.tab]) await AK[state.tab](main);
   } catch (e) { console.error("[err]", e && (e.code || e.name)); main.innerHTML = `<div class="alert warn">${esc(errMsg(e))}</div>`; }
 }
+window.addEventListener("cfg-changed", async () => { try { state.cfg = await akCfg(); const t = $("#tp-t"), s = $("#tp-s"); if (t) { t.innerHTML = tpOptions(state.cfg.tapel).map(x => `<option ${x === state.cfg.tapel ? "selected" : ""}>${esc(x)}</option>`).join(""); s.value = state.cfg.semester; } } catch {} });
 window.addEventListener("hashchange", () => {
   const t = location.hash.slice(1);
   if (TABS.some(([k]) => k === t) && allowed(t) && state.user) { state.tab = t; renderTab(); }
@@ -303,12 +345,30 @@ window.addEventListener("hashchange", () => {
 
 /* ---------- Tab: Dashboard ---------- */
 async function tabDashboard(main) {
-  const c = state.counts;
-  const k = (n, l, i, c) => `<div class="kpi"><span class="kic" style="color:${c}">${ico(i)}</span><b>${n}</b><span>${l}</span></div>`;
-  main.innerHTML = `<div class="top"><h1>Dashboard Ringkasan</h1></div>
-    <div class="kpis">${k(c.peng, "Pengumuman", "pengumuman", "#e8a317")}${k(c.guru, "Guru & staf", "guru", "#e8a317")}${k(c.gal, "Foto galeri", "galeri", "#8e5bd0")}${k(c.ppdb, "Total pendaftar PPDB", "ppdb", "#1b8aa6")}${k(c.ppdbBaru, "Pendaftar baru", "ppdb", "#2e9f5b")}${k(c.pesanBaru, "Pesan belum dibaca", "mail", "#e8a317")}</div>
-    <div class="card card-body"><h3>Mulai dari mana?</h3><ol class="list-clean"><li>Lengkapi <a href="#pengaturan">Pengaturan Website</a> (identitas, sambutan, kontak, PPDB).</li><li>Tambahkan data <a href="#guru">guru</a>, <a href="#galeri">galeri</a>, dan <a href="#pengumuman">pengumuman</a>.</li><li>Pantau <a href="#ppdb">pendaftar PPDB</a> dan <a href="#pesan">pesan masuk</a>.</li></ol>
-    <p class="muted small" style="margin:0">Foto otomatis dikompres di browser dan disimpan di Firestore (tanpa Firebase Storage).</p></div>`;
+  const c = state.counts; const cf = state.cfg || {};
+  const k = (n, l, i, col) => `<div class="kpi"><span class="kic" style="color:${col}">${ico(i)}</span><b>${n}</b><span>${l}</span></div>`;
+  const safe = async (fn, d) => { try { return await fn(); } catch { return d; } };
+  const tgl = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
+  main.innerHTML = `<div class="top"><h1>Dashboard</h1></div><div id="akd"><div class="loading">Memuat data akademik…</div></div>
+    <h3 style="margin:20px 0 10px">Website</h3>
+    <div class="kpis">${k(c.peng, "Pengumuman", "pengumuman", "#2e9f5b")}${k(c.guru, "Guru & staf", "guru", "#2e9f5b")}${k(c.gal, "Foto galeri", "galeri", "#2e9f5b")}${k(c.ppdb, "Total pendaftar PPDB", "ppdb", "#2e9f5b")}${k(c.ppdbBaru, "Pendaftar baru", "ppdb", "#16a34a")}${k(c.pesanBaru, "Pesan belum dibaca", "mail", "#16a34a")}</div>
+    <p class="muted small">Foto otomatis dikompres di browser dan disimpan di Firestore (tanpa Firebase Storage). Semua angka diambil dari data tersimpan.</p>`;
+  const [siswa, rombel, pres, rapor, kas, peg, hg] = await Promise.all([
+    safe(() => listCol("siswa"), []), safe(() => listCol("rombel"), []),
+    safe(async () => (await getDocs(query(collection(db, "presensi_siswa"), where("tanggal", "==", tgl)))).docs.map(d => d.data()).filter(x => x.siswaId), []),
+    safe(() => listCol("rapor"), []), safe(() => listCol("kas"), []), safe(() => listCol("pegawai"), []),
+    safe(async () => (await getDocs(query(collection(db, "presensi"), where("tanggal", "==", tgl)))).docs.map(d => d.data()), [])]);
+  const aktif = siswa.filter(s => (s.status || "aktif") === "aktif"); const L = aktif.filter(s => s.jk === "Laki-laki").length;
+  const rbIsi = new Set(pres.map(x => x.rombelId)); const rbAda = rombel.filter(r => aktif.some(s => s.rombelId === r.id));
+  const sudah = rbAda.filter(r => rbIsi.has(r.id)).length;
+  const hadir = pres.filter(x => x.kehadiran === "H").length; const pct = pres.length ? Math.round(hadir / pres.length * 100) : 0;
+  const rp = rapor.filter(r => r.tapel === cf.tapel && r.semester === cf.semester); const pub = rp.filter(r => r.status === "publikasi").length;
+  const saldo = kas.reduce((n, r) => n + (r.jenis === "Penerimaan" ? 1 : -1) * (Number(r.jumlah) || 0), 0);
+  const ghd = hg.filter(x => x.status === "hadir").length, pegAktif = peg.filter(p => p.aktif).length;
+  const rpf = n => "Rp " + new Intl.NumberFormat("id-ID").format(Math.round(n));
+  $("#akd").innerHTML = `<h3 style="margin:0 0 10px">Akademik hari ini</h3><div class="kpis">${k(aktif.length, `Siswa aktif (L ${L} · P ${aktif.length - L})`, "siswa", "#0f5132")}${k(rombel.length, "Rombel", "rombel", "#0f5132")}
+    ${k(`${sudah}/${rbAda.length}`, rbAda.length - sudah ? `Rombel sudah isi presensi (${rbAda.length - sudah} belum)` : "Rombel sudah isi presensi", "absen", sudah === rbAda.length && rbAda.length ? "#16a34a" : "#d97706")}${k(pres.length ? pct + "%" : "–", `Kehadiran siswa hari ini (${hadir}/${pres.length} tercatat)`, "rekapsiswa", "#0f5132")}
+    ${k(`${pub}/${rp.length}`, "Rapor terpublikasi semester ini", "rapor", "#0f5132")}${k(`${ghd}/${pegAktif}`, "Guru & pegawai hadir hari ini", "presensi", "#0f5132")}${k(rpf(saldo), "Saldo buku kas", "kas", "#0f5132")}</div>`;
 }
 
 /* ---------- Tab: CRUD generik ---------- */
