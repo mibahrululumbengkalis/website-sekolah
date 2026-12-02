@@ -328,7 +328,7 @@ export function akademikTabs(ctx) {
     const [rombel, siswaAll] = await Promise.all([listCol("rombel"), listCol("siswa")]);
     const canConfirm = isAdm() || !!(ctx.peran && ctx.peran().includes("operator"));
     main.innerHTML = `<div class="top"><h1>Presensi Siswa</h1><div class="acts" style="flex-wrap:wrap">${selHTML("ar", optRombel(rombel))}<input type="date" id="at" value="${wibToday()}" style="margin:0;width:auto"><button class="btn" id="go">Tampilkan</button></div></div>
-      <p class="muted small">Alur: <b>Draf → Dikirim → Dikonfirmasi</b>. Wali kelas mengisi dan mengirim; admin/operator mengonfirmasi. Orang tua hanya melihat yang Dikonfirmasi. Mengubah status yang sudah dikonfirmasi wajib beralasan dan tercatat.</p><div id="out"></div>`;
+      <p class="muted small">Alur: <b>Draf → Dikirim → Dikonfirmasi</b>. Wali kelas mengisi, mengirim, dan mengonfirmasi; admin/operator dapat mengonfirmasi atau mengoreksi. Orang tua hanya melihat yang Dikonfirmasi. Mengubah status yang sudah dikonfirmasi wajib beralasan dan tercatat.</p><div id="out"></div>`;
     $("#go").onclick = async () => {
       const rid = $("#ar").value, tgl = $("#at").value; if (!rid || !tgl) return toast("Pilih rombel dan tanggal", "err");
       const out = $("#out"); out.innerHTML = `<div class="loading">Memuat…</div>`;
@@ -359,6 +359,9 @@ export function akademikTabs(ctx) {
       try {
         const recs = await loadRange(rid, a, b);
         const sl = siswaAll.filter(s => s.rombelId === rid && (s.status || "aktif") === "aktif").sort(byNama);
+        // Siswa yang pindah/naik tetap tampil di rekap rombel lama bila punya catatan pada periode ini (riwayat dipertahankan)
+        const ada = new Set(sl.map(s => s.id));
+        siswaAll.filter(s => !ada.has(s.id) && recs.some(r => r.siswaId === s.id)).sort(byNama).forEach(s => sl.push({ ...s, nama: s.nama + " (pindah/keluar)" }));
         const { hari, rows } = hitungRekap(sl, recs, $("#rs").value === "konf");
         const rn = (rombel.find(r => r.id === rid) || {}).nama;
         out.innerHTML = `<h2 class="print-only">Rekap Presensi Siswa ${esc(rn)} – ${esc(label)}</h2><p class="muted noprint">${esc(rn)} · ${esc(label)} · ${hari} hari efektif</p>

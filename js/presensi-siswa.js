@@ -55,7 +55,7 @@ export async function saveDay({ rid, tgl, sl, picks, cats, recs, aksi, alasan, c
     }
     if (aksi === "kirim" && old.alur === "draf") base.alur = "dikirim";
     if (aksi === "konfirmasi") {
-      if (!canConfirm) throw new Error("Hanya admin/operator yang dapat mengonfirmasi.");
+      if (!canConfirm) throw new Error("Anda tidak berwenang mengonfirmasi presensi ini.");
       base.alur = "dikonfirmasi"; base.dikonfirmasiOleh = me; base.dikonfirmasiAt = serverTimestamp();
     }
     if (base.kehadiran !== old.kehadiran || base.catatan !== (old.catatan || "") || base.alur !== old.alur) jobs.push({ ref, data: base });
@@ -142,7 +142,7 @@ export function renderDay(out, { rid, rn, tgl, sl, recs, canConfirm, reload, err
     const c = hitung();
     if (a !== "draf" && c.belum) { out.querySelector("#ps-f").value = "-"; filt(); banner(false, `${c.belum} siswa masih “Belum diisi”. Lengkapi dulu sebelum ${a === "kirim" ? "mengirim" : "mengonfirmasi"}.`); return; }
     if (a !== "draf") {
-      const ok = await dlg(`<h3>${a === "kirim" ? "Kirim presensi?" : "Konfirmasi ke orang tua?"}</h3><p style="margin:0 0 6px"><b>${esc(rn)}</b> · ${esc(fmtDate(tgl))}</p><p style="margin:0">Hadir <b>${c.n.H}</b> · Sakit <b>${c.n.S}</b> · Izin <b>${c.n.I}</b> · Alpa <b>${c.n.A}</b> · Belum diisi <b>${c.belum}</b></p><p class="muted small">${a === "kirim" ? "Setelah dikirim, data menunggu konfirmasi admin/operator." : "Setelah dikonfirmasi, data tampil kepada orang tua; perubahan berikutnya wajib beralasan dan tercatat."}</p>`, a === "kirim" ? "Kirim" : "Konfirmasi");
+      const ok = await dlg(`<h3>${a === "kirim" ? "Kirim presensi?" : "Konfirmasi ke orang tua?"}</h3><p style="margin:0 0 6px"><b>${esc(rn)}</b> · ${esc(fmtDate(tgl))}</p><p style="margin:0">Hadir <b>${c.n.H}</b> · Sakit <b>${c.n.S}</b> · Izin <b>${c.n.I}</b> · Alpa <b>${c.n.A}</b> · Belum diisi <b>${c.belum}</b></p><p class="muted small">${a === "kirim" ? "Setelah dikirim, data siap dikonfirmasi." : "Setelah dikonfirmasi, data tampil kepada orang tua; perubahan berikutnya wajib beralasan dan tercatat."}</p>`, a === "kirim" ? "Kirim" : "Konfirmasi");
       if (!ok) return;
     }
     setBusy(true);

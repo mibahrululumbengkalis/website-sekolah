@@ -82,13 +82,13 @@ async function siswaOf(rid) {
 /* ---------- Presensi siswa ---------- */
 async function absen(m) {
   const rs = walas();
-  m.innerHTML = `<div class="gcard"><h3>Presensi Siswa</h3><div class="gsel">${sel("ar", rs.map(r => [r, S.rombel[r]]), rs[0])}<input type="date" id="at" value="${wibToday()}" max="${wibToday()}"><button class="btn" id="go">Tampilkan</button></div><p class="muted small" style="margin:0">Alur: Draf → Dikirim → Dikonfirmasi (oleh admin/operator). Orang tua hanya melihat yang sudah Dikonfirmasi.</p></div><div id="out"></div>`;
+  m.innerHTML = `<div class="gcard"><h3>Presensi Siswa</h3><div class="gsel">${sel("ar", rs.map(r => [r, S.rombel[r]]), rs[0])}<input type="date" id="at" value="${wibToday()}" max="${wibToday()}"><button class="btn" id="go">Tampilkan</button></div><p class="muted small" style="margin:0">Alur: Draf → Dikirim → Dikonfirmasi (dikonfirmasi oleh wali kelas). Orang tua hanya melihat yang sudah Dikonfirmasi.</p></div><div id="out"></div>`;
   $("#go").onclick = async () => {
     const rid = $("#ar").value, tgl = $("#at").value; if (!tgl) return toast("Pilih tanggal", "err");
     const out = $("#out"); out.innerHTML = `<div class="loading">Memuat…</div>`;
     try {
       const sl = await siswaOf(rid); const recs = await loadDay(rid, tgl);
-      renderDay(out, { rid, rn: S.rombel[rid] || "", tgl, sl, recs, canConfirm: false, cls: { card: "gcard", wrap: "wrapx", tbl: "gtbl", acts: "gsel", short: 1 }, reload: () => $("#go").click(), errText });
+      renderDay(out, { rid, rn: S.rombel[rid] || "", tgl, sl, recs, canConfirm: true, cls: { card: "gcard", wrap: "wrapx", tbl: "gtbl", acts: "gsel", short: 1 }, reload: () => $("#go").click(), errText });
     } catch (e) { toast(errText(e), "err"); out.innerHTML = ""; }
   };
 }

@@ -64,7 +64,7 @@ Kunci: **PK** = ID dokumen · **FK** = merujuk PK koleksi lain (disimpan sebagai
 ## Aturan proses (ringkas)
 | Aturan | Pelaksanaan |
 |---|---|
-| Alur presensi Draf → Dikirim → Dikonfirmasi | Wali kelas: draf/kirim. Admin/operator: konfirmasi (hanya data berstatus Dikirim). Orang tua hanya dapat membaca `alur == dikonfirmasi` untuk anaknya (aturan server). |
+| Alur presensi Draf → Dikirim → Dikonfirmasi | Wali kelas: draf/kirim/konfirmasi untuk rombelnya (konfirmasi hanya dari status Dikirim). Admin/operator juga dapat mengonfirmasi. Orang tua hanya dapat membaca `alur == dikonfirmasi` untuk anaknya (aturan server). |
 | Koreksi data terkonfirmasi | Wajib alasan, waktu server, UID pengguna → `presensi_log`; ditegakkan `firestore.rules`. |
 | Persentase hadir | Hadir ÷ **hari efektif rombel** (jumlah tanggal berbeda yang punya catatan pada periode). Siswa tanpa catatan pada hari efektif = Belum diisi (tetap di penyebut). Dijelaskan pada setiap laporan. |
 | Validasi di server | `firestore.rules`: bentuk dokumen, nilai enum, ID = tanggal_siswaId, tanggal ≤ hari ini, UID pencatat = pengguna, jumlah kas > 0, nama wajib. |
