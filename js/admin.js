@@ -6,12 +6,20 @@ import { $, $$, esc, safeUrl, fmtDate, toast, compressImage, today } from "./uti
 import { DEFAULT_SETTINGS } from "./defaults.js";
 import { presensiTabs } from "./admin-presensi.js";
 import { akademikTabs, cfg as akCfg } from "./admin-akademik.js";
+import { pembelajaranTabs } from "./admin-pembelajaran.js";
+import { backupTab, cadanganTerakhir } from "./backup.js";
 
 const root = $("#root");
 const state = { user: null, tab: "dashboard", counts: {}, admin: true, peran: [], canGuru: false };
 
 /* ---------- Skema data ---------- */
 const COLS = {
+  kurikulum: { label: "Kurikulum", cols: ["mapelId", "tingkat", "jamPekan", "capaian"], sort: (a, b) => String(a.tingkat).localeCompare(String(b.tingkat)) || String(a.mapelId).localeCompare(String(b.mapelId)),
+    init: () => ({ tingkat: "Semua", jamPekan: 2 }),
+    fields: [{ k: "mapelId", l: "Mata pelajaran", t: "select", opts: [["", "—"]] }, { k: "tingkat", l: "Tingkat", t: "select", opts: ["Semua", "1", "2", "3", "4", "5", "6"] }, { k: "jamPekan", l: "Jam pelajaran per pekan", t: "number" }, { k: "capaian", l: "Capaian / tujuan pembelajaran", t: "textarea", rows: 5 }] },
+  kegiatan: { label: "Kegiatan Madrasah", cols: ["tanggalMulai", "judul", "kategori", "rombelId"], sort: (a, b) => String(b.tanggalMulai).localeCompare(String(a.tanggalMulai)),
+    init: () => ({ tanggalMulai: today(), kategori: "Akademik", rombelId: "" }),
+    fields: [{ k: "judul", l: "Nama kegiatan", req: 1 }, { k: "kategori", l: "Kategori", t: "select", opts: ["Akademik", "Keagamaan", "Olahraga & Seni", "Rapat", "Libur", "Lainnya"] }, { k: "tanggalMulai", l: "Tanggal mulai", t: "date", req: 1 }, { k: "tanggalSelesai", l: "Tanggal selesai (opsional)", t: "date" }, { k: "rombelId", l: "Untuk rombel", t: "select", opts: [["", "Semua"]] }, { k: "deskripsi", l: "Keterangan", t: "textarea", rows: 4 }] },
   info_ortu: { label: "Info Orang Tua", cols: ["tanggal", "judul", "rombelId"], sort: (a, b) => String(b.tanggal).localeCompare(String(a.tanggal)),
     init: () => ({ tanggal: today(), rombelId: "" }),
     fields: [{ k: "judul", l: "Judul", req: 1 }, { k: "tanggal", l: "Tanggal", t: "date", req: 1 }, { k: "rombelId", l: "Ditujukan ke", t: "select", opts: [["", "Semua orang tua"]] }, { k: "isi", l: "Isi informasi", t: "textarea", rows: 6, req: 1 }] },
@@ -177,19 +185,20 @@ const TABS = [["dashboard", "Dashboard"], ["berita", "Berita"], ["pengumuman", "
   ["program", "Program"], ["ppdb", "Pendaftar PPDB"], ["pesan", "Pesan Masuk"], ["presensi", "Presensi Hari Ini"], ["rekap", "Rekap Presensi"],
   ["pegawai", "Akun Pegawai"], ["presensiset", "Pengaturan Presensi"], ["pengaturan", "Pengaturan Website"],
   ["siswa", "Data Siswa"], ["rombel", "Rombel / Kelas"], ["naik", "Kenaikan & Kelulusan"], ["absen", "Presensi Siswa"], ["rekapsiswa", "Rekap Presensi Siswa"],
-  ["mapel", "Mata Pelajaran"], ["nilai", "Input Nilai"], ["rapor", "Rapor"], ["kas", "Buku Kas"], ["anggaran", "Anggaran"], ["realisasi", "Realisasi Anggaran"], ["akad", "Pengaturan Akademik"], ["tenaga", "Data Tenaga"],
+  ["mapel", "Mata Pelajaran"], ["nilai", "Input Nilai"], ["rapor", "Rapor"], ["kas", "Buku Kas"], ["anggaran", "Anggaran"], ["realisasi", "Realisasi Anggaran"], ["akad", "Pengaturan Akademik"], ["tenaga", "Data Tenaga"], ["kurikulum", "Kurikulum"], ["jadwal", "Jadwal Pelajaran"], ["jurnal", "Jurnal Mengajar"], ["tugas", "Tugas & Asesmen"], ["kegiatan", "Kegiatan"], ["backup", "Pencadangan"],
   ["laporan", "Laporan Ringkas"], ["persetujuan", "Persetujuan Rapor"], ["wali", "Akun Orang Tua"], ["info_ortu", "Info Orang Tua"], ["aset", "Inventaris Aset"], ["aset_log", "Aktivitas Aset"]];
 const MENU = [
   ["Website", "dashboard", ["dashboard", "berita", "pengumuman", "slider", "guru", "galeri", "fasilitas", "program", "ppdb", "pesan", "pengaturan"]],
   ["Presensi Guru", "presensi", ["presensi", "rekap", "pegawai", "presensiset"]],
   ["Kesiswaan", "siswa", ["siswa", "rombel", "naik", "absen", "rekapsiswa", "wali", "info_ortu"]],
-  ["Akademik", "mapel", ["mapel", "nilai", "rapor", "persetujuan", "akad"]],
+  ["Akademik", "mapel", ["mapel", "kurikulum", "jadwal", "jurnal", "tugas", "nilai", "rapor", "persetujuan", "kegiatan", "akad"]],
   ["Keuangan", "kas", ["kas", "anggaran", "realisasi"]],
   ["Sarpras", "aset", ["aset", "aset_log"]],
-  ["Laporan", "laporan", ["laporan"]]
+  ["Laporan", "laporan", ["laporan"]],
+  ["Sistem", "backup", ["backup"]]
 ];
 // Hak akses menu: admin penuh; pegawai berperan hanya melihat menu perannya
-const ROLE_TABS = { operator: ["tenaga", "siswa", "rombel", "naik", "absen", "rekapsiswa", "wali", "info_ortu", "mapel", "nilai", "rapor", "akad"], kepala: ["laporan", "persetujuan", "rekapsiswa", "realisasi"], bendahara: ["kas", "anggaran", "realisasi"], sarpras: ["aset", "aset_log"] };
+const ROLE_TABS = { operator: ["tenaga", "siswa", "rombel", "naik", "absen", "rekapsiswa", "wali", "info_ortu", "mapel", "kurikulum", "jadwal", "jurnal", "tugas", "kegiatan", "nilai", "rapor", "akad"], kepala: ["laporan", "persetujuan", "rekapsiswa", "jadwal", "jurnal", "tugas", "kegiatan", "realisasi"], bendahara: ["kas", "anggaran", "realisasi"], sarpras: ["aset", "aset_log"] };
 const allowed = k => state.admin || (state.peran || []).some(p => (ROLE_TABS[p] || []).includes(k));
 const openGrp = new Set();
 
@@ -209,6 +218,12 @@ const IC = {
   pegawai: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
   presensiset: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
   pengaturan: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/>',
+  kurikulum: '<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 9h8M8 13h6"/>',
+  jadwal: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 13h3M13 13h3M8 17h3"/>',
+  jurnal: '<path d="M6 3h11a2 2 0 0 1 2 2v16H8a2 2 0 0 1-2-2z"/><path d="M10 8h6M10 12h6M10 16h3"/>',
+  tugas: '<path d="M9 11l2 2 4-4"/><rect x="4" y="3" width="16" height="18" rx="2"/>',
+  kegiatan: '<path d="M12 2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17l-5.9 3 1.2-6.5L2.5 8.9 9.1 8z"/>',
+  backup: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',
   tenaga: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5M17 7h4M17 11h4M17 15h4"/>',
   siswa: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21c0-4 3-6 7-6s7 2 7 6"/>',
   rombel: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
@@ -326,7 +341,13 @@ async function renderTab() {
   { const g = $(`.side a[data-t="${state.tab}"]`); if (g) { const mg = g.closest(".mg"); mg.classList.add("open"); openGrp.add(mg.dataset.g); } }
   try {
     if (state.tab === "dashboard") await tabDashboard(main);
-    else if (COLS[state.tab]) { if (state.tab === "info_ortu") { const rb = await listCol("rombel"); COLS.info_ortu.fields[2].opts = [["", "Semua orang tua"], ...rb.sort((a, b) => String(a.nama).localeCompare(String(b.nama), "id", { numeric: true })).map(r => [r.id, "Orang tua rombel " + r.nama])]; } await tabCrud(main, state.tab); }
+    else if (COLS[state.tab]) {
+      const nm = (x, y) => String(x.nama).localeCompare(String(y.nama), "id", { numeric: true });
+      if (state.tab === "info_ortu") { const rb = await listCol("rombel"); COLS.info_ortu.fields[2].opts = [["", "Semua orang tua"], ...rb.sort(nm).map(r => [r.id, "Orang tua rombel " + r.nama])]; }
+      if (state.tab === "kegiatan") { const rb = await listCol("rombel"); COLS.kegiatan.fields[4].opts = [["", "Semua"], ...rb.sort(nm).map(r => [r.id, r.nama])]; }
+      if (state.tab === "kurikulum") { const mp = await listCol("mapel"); COLS.kurikulum.fields[0].opts = [["", "—"], ...mp.sort(nm).map(r => [r.id, r.nama])]; }
+      await tabCrud(main, state.tab);
+    }
     else if (state.tab === "ppdb") await tabPpdb(main);
     else if (state.tab === "pesan") await tabPesan(main);
     else if (state.tab === "presensi") await P.hari(main);
@@ -353,10 +374,10 @@ async function tabDashboard(main) {
     <h3 style="margin:20px 0 10px">Website</h3>
     <div class="kpis">${k(c.peng, "Pengumuman", "pengumuman", "#2e9f5b")}${k(c.guru, "Guru & staf", "guru", "#2e9f5b")}${k(c.gal, "Foto galeri", "galeri", "#2e9f5b")}${k(c.ppdb, "Total pendaftar PPDB", "ppdb", "#2e9f5b")}${k(c.ppdbBaru, "Pendaftar baru", "ppdb", "#16a34a")}${k(c.pesanBaru, "Pesan belum dibaca", "mail", "#16a34a")}</div>
     <p class="muted small">Foto otomatis dikompres di browser dan disimpan di Firestore (tanpa Firebase Storage). Semua angka diambil dari data tersimpan.</p>`;
-  const [siswa, rombel, pres, rapor, kas, peg, hg] = await Promise.all([
+  const [siswa, rombel, pres, rapor, kas, peg, cb, hg] = await Promise.all([
     safe(() => listCol("siswa"), []), safe(() => listCol("rombel"), []),
     safe(async () => (await getDocs(query(collection(db, "presensi_siswa"), where("tanggal", "==", tgl)))).docs.map(d => d.data()).filter(x => x.siswaId), []),
-    safe(() => listCol("rapor"), []), safe(() => listCol("kas"), []), safe(() => listCol("pegawai"), []),
+    safe(() => listCol("rapor"), []), safe(() => listCol("kas"), []), safe(() => listCol("pegawai"), []), safe(() => cadanganTerakhir(), undefined),
     safe(async () => (await getDocs(query(collection(db, "presensi"), where("tanggal", "==", tgl)))).docs.map(d => d.data()), [])]);
   const aktif = siswa.filter(s => (s.status || "aktif") === "aktif"); const L = aktif.filter(s => s.jk === "Laki-laki").length;
   const rbIsi = new Set(pres.map(x => x.rombelId)); const rbAda = rombel.filter(r => aktif.some(s => s.rombelId === r.id));
@@ -368,7 +389,7 @@ async function tabDashboard(main) {
   const rpf = n => "Rp " + new Intl.NumberFormat("id-ID").format(Math.round(n));
   $("#akd").innerHTML = `<h3 style="margin:0 0 10px">Akademik hari ini</h3><div class="kpis">${k(aktif.length, `Siswa aktif (L ${L} · P ${aktif.length - L})`, "siswa", "#0f5132")}${k(rombel.length, "Rombel", "rombel", "#0f5132")}
     ${k(`${sudah}/${rbAda.length}`, rbAda.length - sudah ? `Rombel sudah isi presensi (${rbAda.length - sudah} belum)` : "Rombel sudah isi presensi", "absen", sudah === rbAda.length && rbAda.length ? "#16a34a" : "#d97706")}${k(pres.length ? pct + "%" : "–", `Kehadiran siswa hari ini (${hadir}/${pres.length} tercatat)`, "rekapsiswa", "#0f5132")}
-    ${k(`${pub}/${rp.length}`, "Rapor terpublikasi semester ini", "rapor", "#0f5132")}${k(`${ghd}/${pegAktif}`, "Guru & pegawai hadir hari ini", "presensi", "#0f5132")}${k(rpf(saldo), "Saldo buku kas", "kas", "#0f5132")}</div>`;
+    ${k(`${pub}/${rp.length}`, "Rapor terpublikasi semester ini", "rapor", "#0f5132")}${k(`${ghd}/${pegAktif}`, "Guru & pegawai hadir hari ini", "presensi", "#0f5132")}${k(rpf(saldo), "Saldo buku kas", "kas", "#0f5132")}${k(cb === undefined ? "–" : cb === null ? "Belum" : cb.hari + " hari", "Sejak cadangan data terakhir", "backup", cb && cb.hari <= 30 ? "#16a34a" : "#d97706")}</div>${cb === null || (cb && cb.hari > 30) ? `<div class="alert warn" style="margin-top:12px">Data belum dicadangkan ${cb ? "lebih dari 30 hari" : "sama sekali"}. <a href="#backup">Buka Pencadangan</a>.</div>` : ""}`;
 }
 
 /* ---------- Tab: CRUD generik ---------- */
@@ -499,7 +520,9 @@ async function tabSettings(main) {
 const P = presensiTabs({ fieldHTML, readForm, modal, errMsg, wireImages, refresh: () => renderTab() });
 
 const AK0 = akademikTabs({ fieldHTML, readForm, modal, errMsg, wireImages, isAdmin: () => state.admin, peran: () => state.peran || [], uid: () => state.user && state.user.uid });
-const AK = { laporan: AK0.laporan, persetujuan: AK0.persetujuan, wali: AK0.wali, siswa: AK0.siswa, naik: AK0.naik, absen: AK0.absen, rekapsiswa: AK0.rekapSiswa, nilai: AK0.nilai, rapor: AK0.rapor, kas: AK0.kas, realisasi: AK0.realisasi, akad: AK0.akad, tenaga: AK0.tenaga };
+const PB = pembelajaranTabs({ modal, errMsg, isAdmin: () => state.admin, peran: () => state.peran || [] });
+const BK = backupTab({ errMsg });
+const AK = { jadwal: PB.jadwal, jurnal: PB.jurnal, tugas: PB.tugas, backup: BK, laporan: AK0.laporan, persetujuan: AK0.persetujuan, wali: AK0.wali, siswa: AK0.siswa, naik: AK0.naik, absen: AK0.absen, rekapsiswa: AK0.rekapSiswa, nilai: AK0.nilai, rapor: AK0.rapor, kas: AK0.kas, realisasi: AK0.realisasi, akad: AK0.akad, tenaga: AK0.tenaga };
 
 /* ---------- Start ---------- */
 if (!configured) viewSetup();

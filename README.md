@@ -98,3 +98,8 @@ Link guru: `https://mibahrululumbengkalis.github.io/website-sekolah/guru.html` (
 
 ## Skema data
 Lihat [docs/SKEMA-DATA.md](docs/SKEMA-DATA.md) untuk koleksi, kolom, kunci, relasi, dan aturan proses.
+
+
+## Dokumen
+- [Skema data](docs/SKEMA-DATA.md)
+- [Prosedur pencadangan & pemulihan](docs/PEMULIHAN-DATA.md)

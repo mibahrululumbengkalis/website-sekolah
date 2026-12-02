@@ -74,3 +74,15 @@ Kunci: **PK** = ID dokumen · **FK** = merujuk PK koleksi lain (disimpan sebagai
 | Impor | CSV/XLSX → pemetaan kolom → pratinjau (baru / sudah ada / ganda / error) → impor. Duplikat dilewati atau diperbarui (pilihan). |
 | Log teknis | Konsol hanya mencatat kode galat, tanpa isi dokumen/nama/NISN. |
 | Lampiran | Tidak ada Drive/Storage; foto disimpan sebagai data URL kecil di Firestore (paket Spark). Tidak ada lampiran siswa/orang tua. |
+
+## Tahap 5 — Pembelajaran & sistem
+| Koleksi | ID | Isi utama | Tulis | Baca |
+|---|---|---|---|---|
+| `kurikulum` | acak | mapelId, tingkat, jamPekan, capaian | operator/admin | pegawai |
+| `jadwal` | `{tapel}_{semester}_{rombelId}_{hari}_{jamKe}` | tapel, semester, rombelId, hari(1–6), jamKe, mapelId atau ket, mulai, selesai | operator/admin | pegawai; wali per rombelAkses |
+| `jurnal` | `{tanggal}_{rombelId}_{mapelId}` | materi, kegiatan, catatan, dicatatOleh | guru yang mengajar (`ajar`) | guru terkait, walas, kepala, operator |
+| `tugas` | acak | tapel, semester, rombelId, mapelId, judul, jenis, tenggat, deskripsi, guruUid | guru pemilik | pegawai terkait; wali per rombel |
+| `kegiatan` | acak | judul, kategori, tanggalMulai/Selesai, rombelId ('' = semua), deskripsi | operator/admin | pegawai; wali (rombel '' atau miliknya) |
+| `backup_log` | acak | waktu, aksi, ringkasan | admin | admin |
+
+Jadwal tidak menyimpan guru: jadwal guru diturunkan dari `pegawai.ajar` ("rombelId|mapelId").

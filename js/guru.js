@@ -6,6 +6,7 @@ import {
 import { $, $$, esc, toast, fmtDate } from "./util.js";
 import { cfg, akhir } from "./admin-akademik.js";
 import { loadDay, renderDay } from "./presensi-siswa.js";
+import { ext } from "./guru-ext.js";
 
 const root = $("#root");
 const S = { user: null, peg: null, wali: null, anak: [], rombel: {}, mapel: {}, c: null, tab: "home" };
@@ -42,8 +43,10 @@ function viewMsg(title, text) {
 const walas = () => (S.peg.walas || []).filter(r => S.rombel[r]);
 const ajar = () => (S.peg.ajar || []).map(x => x.split("|")).filter(([r, m]) => S.rombel[r] && S.mapel[m]);
 function tabsList() {
-  if (S.wali) return [["home", "Anak Saya"], ["wpres", "Presensi Anak"], ["wrapor", "Rapor Anak"], ["winfo", "Informasi"]];
+  if (S.wali) return [["home", "Anak Saya"], ["wpres", "Presensi Anak"], ["wjt", "Jadwal & Tugas"], ["wrapor", "Rapor Anak"], ["winfo", "Informasi"]];
   const t = [["home", "Beranda"]];
+  if (walas().length || ajar().length) t.push(["jadwal", "Jadwal"]);
+  if (ajar().length) t.push(["jurnal", "Jurnal"], ["tugas", "Tugas"]);
   if (walas().length) t.push(["absen", "Presensi Siswa"]);
   if (ajar().length) t.push(["nilai", "Input Nilai"]);
   if (walas().length) t.push(["rapor", "Rapor"]);
@@ -55,7 +58,8 @@ function frame() {
   $("#out").onclick = () => signOut(auth);
   $$(".gtabs button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; frame(); });
   const m = $("#gmain");
-  ({ home: S.wali ? whome : home, absen, nilai, rapor, wpres, wrapor, winfo }[S.tab] || home)(m).catch(e => { console.error("[err]", e && (e.code || e.name)); m.innerHTML = `<div class="alert warn">${esc(errText(e))}</div>`; });
+  const X = ext(S, { sel, errText, frame });
+  ({ home: S.wali ? whome : home, absen, nilai, rapor, wpres, wrapor, winfo, jadwal: X.jadwal, jurnal: X.jurnal, tugas: X.tugas, wjt: X.wjt }[S.tab] || home)(m).catch(e => { console.error("[err]", e && (e.code || e.name)); m.innerHTML = `<div class="alert warn">${esc(errText(e))}</div>`; });
 }
 
 async function home(m) {
@@ -197,7 +201,8 @@ async function winfo(m) {
   const ids = ["", ...new Set(S.wali.rombelAkses || [])]; const seen = new Map();
   for (const rid of ids) { try { (await getDocs(query(collection(db, "info_ortu"), where("rombelId", "==", rid)))).docs.forEach(d => seen.set(d.id, d.data())); } catch (e) { console.warn(e); } }
   const l = [...seen.values()].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)));
-  m.innerHTML = l.length ? l.map(x => `<div class="gcard"><h3>${esc(x.judul)}</h3><p class="muted small" style="margin:0 0 8px">${esc(fmtDate(x.tanggal))}</p><p style="margin:0;white-space:pre-line">${esc(x.isi)}</p></div>`).join("") : `<div class="gcard"><div class="empty">Belum ada informasi untuk Anda.</div></div>`;
+  let kg = ""; try { kg = await ext(S, { sel, errText, frame }).kegiatanWali(); } catch { /* */ }
+  m.innerHTML = `<div class="gcard"><h3>Kegiatan mendatang</h3>${kg || `<div class="empty">Belum ada kegiatan mendatang.</div>`}</div>` + (l.length ? l.map(x => `<div class="gcard"><h3>${esc(x.judul)}</h3><p class="muted small" style="margin:0 0 8px">${esc(fmtDate(x.tanggal))}</p><p style="margin:0;white-space:pre-line">${esc(x.isi)}</p></div>`).join("") : `<div class="gcard"><div class="empty">Belum ada informasi untuk Anda.</div></div>`);
 }
 
 /* ---------- Start ---------- */
@@ -216,6 +221,7 @@ else onAuthStateChanged(auth, async user => {
       if (!w.exists() || w.data().aktif !== true) return viewMsg("Akun belum aktif", "Akun Anda belum terdaftar atau dinonaktifkan. Hubungi admin madrasah. Jika Anda admin, masuk lewat <a href=\"admin.html\">halaman admin</a>.");
       S.wali = w.data();
       const rb = await getDocs(collection(db, "rombel")); S.rombel = Object.fromEntries(rb.docs.map(d => [d.id, d.data().nama]));
+      try { S.mapel = Object.fromEntries((await getDocs(collection(db, "mapel"))).docs.map(d => [d.id, d.data().nama])); } catch { S.mapel = {}; }
       S.anak = (await Promise.all((S.wali.anak || []).map(async id => { try { const d = await getDoc(doc(db, "siswa", id)); return d.exists() ? { id, ...d.data() } : null; } catch { return null; } }))).filter(Boolean);
     }
     S.c = await cfg().catch(() => ({ tapel: "", semester: "", kkm: 70 }));
