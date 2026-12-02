@@ -4,7 +4,8 @@ import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail
 } from "./firebase.js";
 import { $, $$, esc, toast, fmtDate } from "./util.js";
-import { cfg, akhir, konfirmasiPresensi } from "./admin-akademik.js";
+import { cfg, akhir } from "./admin-akademik.js";
+import { loadDay, renderDay } from "./presensi-siswa.js";
 
 const root = $("#root");
 const S = { user: null, peg: null, wali: null, anak: [], rombel: {}, mapel: {}, c: null, tab: "home" };
@@ -54,7 +55,7 @@ function frame() {
   $("#out").onclick = () => signOut(auth);
   $$(".gtabs button").forEach(b => b.onclick = () => { S.tab = b.dataset.t; frame(); });
   const m = $("#gmain");
-  ({ home: S.wali ? whome : home, absen, nilai, rapor, wpres, wrapor, winfo }[S.tab] || home)(m).catch(e => { console.error(e); m.innerHTML = `<div class="alert warn">${esc(errText(e))}</div>`; });
+  ({ home: S.wali ? whome : home, absen, nilai, rapor, wpres, wrapor, winfo }[S.tab] || home)(m).catch(e => { console.error("[err]", e && (e.code || e.name)); m.innerHTML = `<div class="alert warn">${esc(errText(e))}</div>`; });
 }
 
 async function home(m) {
@@ -75,39 +76,15 @@ async function siswaOf(rid) {
 }
 
 /* ---------- Presensi siswa ---------- */
-const ST = [["H", "H"], ["S", "S"], ["I", "I"], ["A", "A"]];
 async function absen(m) {
   const rs = walas();
-  m.innerHTML = `<div class="gcard"><h3>Presensi Siswa</h3><div class="gsel">${sel("ar", rs.map(r => [r, S.rombel[r]]), rs[0])}<input type="date" id="at" value="${wibToday()}" max="${wibToday()}"><button class="btn" id="go">Tampilkan</button></div><p class="muted small" style="margin:0">H = Hadir, S = Sakit, I = Izin, A = Alpa</p></div><div id="out"></div>`;
+  m.innerHTML = `<div class="gcard"><h3>Presensi Siswa</h3><div class="gsel">${sel("ar", rs.map(r => [r, S.rombel[r]]), rs[0])}<input type="date" id="at" value="${wibToday()}" max="${wibToday()}"><button class="btn" id="go">Tampilkan</button></div><p class="muted small" style="margin:0">Alur: Draf → Dikirim → Dikonfirmasi (oleh admin/operator). Orang tua hanya melihat yang sudah Dikonfirmasi.</p></div><div id="out"></div>`;
   $("#go").onclick = async () => {
     const rid = $("#ar").value, tgl = $("#at").value; if (!tgl) return toast("Pilih tanggal", "err");
     const out = $("#out"); out.innerHTML = `<div class="loading">Memuat…</div>`;
     try {
-      const sl = await siswaOf(rid);
-      const ref = doc(db, "presensi_siswa", `${rid}_${tgl}`); const snap = await getDoc(ref);
-      const old = snap.exists() ? snap.data() : null; const data = old ? old.data || {} : {}; const cat = old ? old.catatan || {} : {};
-      out.innerHTML = `<div class="gcard"><p class="muted small" style="margin-top:0">${old ? "Presensi sudah tersimpan; perubahan status memerlukan alasan." : "Belum ada presensi pada tanggal ini (pilihan awal: Hadir)."}</p>
-        ${sl.length ? `<div class="wrapx"><table class="gtbl"><thead><tr><th>Nama</th>${ST.map(([k, l]) => `<th class="c">${l}</th>`).join("")}<th>Catatan</th></tr></thead><tbody>
-        ${sl.map(s => `<tr><td>${esc(s.nama)}</td>${ST.map(([k]) => `<td class="c"><input type="radio" name="st_${esc(s.id)}" value="${k}" ${(data[s.id] || "H") === k ? "checked" : ""}></td>`).join("")}<td><input type="text" name="ct_${esc(s.id)}" value="${esc(cat[s.id] || "")}" maxlength="120"></td></tr>`).join("")}</tbody></table></div>
-        <div class="gsel" style="margin-top:12px"><button class="btn btn-ghost" id="allh">Semua hadir</button><button class="btn" id="save">Simpan presensi</button>${old ? `<button class="btn btn-ghost" id="konf">${old.konfirmasi ? "Perbarui konfirmasi ke orang tua" : "Konfirmasi ke orang tua"}</button>` : ""}</div>` : `<div class="empty">Belum ada siswa aktif di rombel ini.</div>`}</div>`;
-      const allh = $("#allh"); if (allh) allh.onclick = () => $$("input[type=radio][value=H]", out).forEach(x => x.checked = true);
-      const kf = $("#konf"); if (kf) kf.onclick = async () => { if (!confirm("Tampilkan presensi tersimpan ini kepada orang tua masing-masing siswa?")) return; try { await konfirmasiPresensi(rid, tgl, sl, data, cat); toast("Presensi dikonfirmasi ke orang tua"); $("#go").click(); } catch (e) { toast(errText(e), "err"); } };
-      const sv = $("#save"); if (!sv) return;
-      sv.onclick = async () => {
-        const nd = {}, nc = {};
-        sl.forEach(s => { nd[s.id] = (out.querySelector(`input[name="st_${s.id}"]:checked`) || {}).value || "H"; const t = (out.querySelector(`input[name="ct_${s.id}"]`) || {}).value.trim(); if (t) nc[s.id] = t; });
-        const diffs = old ? sl.filter(s => (data[s.id] || "H") !== nd[s.id]).map(s => ({ siswaId: s.id, nama: s.nama, dari: data[s.id] || "H", ke: nd[s.id] })) : [];
-        const commit = async alasan => {
-          try {
-            const kor = [...(old && old.koreksi || []), ...diffs.map(d => ({ ...d, alasan, waktu: new Date().toISOString() }))];
-            await setDoc(ref, { rombelId: rid, rombelNama: S.rombel[rid], tanggal: tgl, data: nd, catatan: nc, koreksi: kor, updatedAt: serverTimestamp() });
-            toast("Presensi tersimpan"); $("#go").click();
-          } catch (e) { toast(errText(e), "err"); }
-        };
-        if (!diffs.length) return commit("");
-        const a = prompt(`Ada ${diffs.length} perubahan status. Tulis alasan koreksi:`);
-        if (a && a.trim()) commit(a.trim().slice(0, 200)); else toast("Alasan koreksi wajib diisi", "err");
-      };
+      const sl = await siswaOf(rid); const recs = await loadDay(rid, tgl);
+      renderDay(out, { rid, rn: S.rombel[rid] || "", tgl, sl, recs, canConfirm: false, cls: { card: "gcard", wrap: "wrapx", tbl: "gtbl", acts: "gsel", short: 1 }, reload: () => $("#go").click(), errText });
     } catch (e) { toast(errText(e), "err"); out.innerHTML = ""; }
   };
 }
@@ -187,10 +164,10 @@ async function wpres(m) {
   $("#go").onclick = async () => {
     const id = $("#wa").value, ym = $("#wb").value; const out = $("#out"); out.innerHTML = `<div class="loading">Memuat…</div>`;
     try {
-      const snap = await getDocs(query(collection(db, "presensi_ortu"), where("siswaId", "==", id)));
+      const snap = await getDocs(query(collection(db, "presensi_siswa"), where("siswaId", "==", id), where("alur", "==", "dikonfirmasi")));
       const l = snap.docs.map(d => d.data()).filter(x => String(x.tanggal).startsWith(ym)).sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-      const cnt = k => l.filter(x => x.status === k).length;
-      out.innerHTML = `<div class="gcard"><p style="margin:0 0 10px"><b>${esc(bulanLabel(ym))}</b> · Hadir ${cnt("H")} · Sakit ${cnt("S")} · Izin ${cnt("I")} · Alpa ${cnt("A")}</p>${l.length ? `<table class="gtbl"><thead><tr><th>Tanggal</th><th>Status</th><th>Catatan</th></tr></thead><tbody>${l.map(x => `<tr><td>${esc(fmtDate(x.tanggal))}</td><td>${esc(STL[x.status] || x.status)}</td><td>${esc(x.catatan || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Belum ada presensi yang dikonfirmasi pada bulan ini.</div>`}</div>`;
+      const cnt = k => l.filter(x => x.kehadiran === k).length;
+      out.innerHTML = `<div class="gcard"><p style="margin:0 0 10px"><b>${esc(bulanLabel(ym))}</b> · Hadir ${cnt("H")} · Sakit ${cnt("S")} · Izin ${cnt("I")} · Alpa ${cnt("A")}</p>${l.length ? `<table class="gtbl"><thead><tr><th>Tanggal</th><th>Status</th><th>Catatan</th></tr></thead><tbody>${l.map(x => `<tr><td>${esc(fmtDate(x.tanggal))}</td><td>${esc(STL[x.kehadiran] || x.kehadiran)}</td><td>${esc(x.catatan || "")}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">Belum ada presensi yang dikonfirmasi pada bulan ini.</div>`}</div>`;
     } catch (e) { toast(errText(e), "err"); out.innerHTML = ""; }
   };
   $("#go").click();
@@ -244,6 +221,6 @@ else onAuthStateChanged(auth, async user => {
     S.c = await cfg().catch(() => ({ tapel: "", semester: "", kkm: 70 }));
     if (!tabsList().some(([k]) => k === S.tab)) S.tab = "home";
     frame();
-  } catch (e) { console.error(e); viewMsg("Gagal memuat", "Periksa koneksi lalu muat ulang halaman."); }
+  } catch (e) { console.error("[err]", e && (e.code || e.name)); viewMsg("Gagal memuat", "Periksa koneksi lalu muat ulang halaman."); }
 });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

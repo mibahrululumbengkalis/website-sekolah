@@ -10,7 +10,7 @@ body.admin{background:#f1f6f3}
 .side nav{display:grid;gap:4px;margin-top:16px;flex:1;align-content:start}
 .side a{color:#d6eadf;text-decoration:none;padding:11px 14px;border-radius:12px;font-weight:600;font-size:.95rem;display:flex;align-items:center;gap:13px}
 .side a span:not(.cnt){flex:1}
-.side a:hover{background:rgba(255,255,255,.1)}.side a.on{background:var(--acc);color:#2d2200;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.side a:hover{background:rgba(255,255,255,.1)}.side a.on{background:var(--acc);color:#06371f;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 .side .cnt{background:var(--red);color:#fff;border-radius:99px;padding:0 8px;font-size:.75rem;line-height:1.7}
 .side .foot-links{margin-top:18px;border-top:1px solid rgba(255,255,255,.14);padding-top:12px;display:grid;gap:4px}
 .content{min-width:0}
@@ -67,15 +67,15 @@ table.t img{width:48px;height:48px;border-radius:8px;object-fit:cover}
 .side .grp{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;opacity:.65;padding:14px 16px 4px}
 
 /* Tema admin = tema website publik (navy) */
-body.admin{--pri:#1b4398;--acc:#f5b82e;--ok:#22a455;--dark:color-mix(in srgb,var(--pri) 55%,#000);--bg:#f3f6fc;--line:#e3eaf6;--mute:#56627c;--ink:#14295b;--shadow:0 8px 28px rgba(27,67,152,.09);background:var(--bg);color:#243453}
+body.admin{--pri:#0f5132;--acc:#86efac;--ok:#16a34a;--dark:color-mix(in srgb,var(--pri) 55%,#000);--bg:#f2f8f4;--line:#d9e8df;--mute:#53695b;--ink:#0b3d28;--shadow:0 8px 28px rgba(15,81,50,.09);background:var(--bg);color:#1e3a2b}
 body.admin h1,body.admin h2,body.admin h3{color:var(--ink)}
 .top h1{color:var(--ink)}
-.side a{color:#d9e4fb}
-.kpi>span:last-child{color:#33466f}
+.side a{color:#dcefe3}
+.kpi>span:last-child{color:#2f4a3a}
 .pill.diterima{background:#e0f5e9;color:#178344}
 .btn-ok,.btn.ok{background:var(--ok)}
-.side a.on{background:var(--acc);color:#2d2200}
-body.admin{--pri-d:color-mix(in srgb,var(--pri) 72%,#000);--pri-l:color-mix(in srgb,var(--pri) 9%,#fff);--acc-d:color-mix(in srgb,var(--acc) 80%,#000)}
+.side a.on{background:var(--acc);color:#06371f}
+body.admin{--pri-d:color-mix(in srgb,var(--pri) 72%,#000);--pri-l:color-mix(in srgb,var(--pri) 9%,#fff);--acc-d:color-mix(in srgb,var(--acc) 60%,#000)}
 
 /* Menu dropdown sidebar */
 .side nav{gap:2px}
@@ -136,4 +136,19 @@ body.admin .side h2{color:#fff;font-size:.98rem}
   .shell.min .mg-h .cnt{display:inline-block}
   .shell.min .foot-links a{justify-content:center;padding:11px 0}
   .shell.min .foot-links{width:100%}
+}
+
+/* ===== Tahap 4: TP/semester, navigasi ponsel ===== */
+.tp{display:inline-flex;gap:6px}.tp select{margin:0;padding:7px 10px;border-radius:99px;font-weight:700;color:var(--pri-d);background:var(--pri-l);border:1px solid var(--line);width:auto}
+.tp-pill{display:inline-block;background:var(--pri-l);color:var(--pri-d);border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-weight:700;font-size:.82rem}
+.bnav,.bsheet{display:none}
+@media(max-width:900px){
+  body.admin .main{padding:16px 14px 92px}
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));gap:2px;overflow-x:auto;box-shadow:0 -6px 20px rgba(15,81,50,.08)}
+  .bnav button{flex:1;min-width:62px;display:grid;justify-items:center;gap:2px;background:none;border:0;color:var(--mute);font:inherit;font-size:.66rem;font-weight:700;padding:6px 4px;border-radius:12px;cursor:pointer}
+  .bnav button.on{background:var(--pri-l);color:var(--pri)}
+  .bsheet:not([hidden]){display:block;position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45)}
+  .bs-in{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;padding:14px 14px calc(78px + env(safe-area-inset-bottom));max-height:70vh;overflow:auto}
+  .bs-in h4{margin:0 0 8px;color:var(--ink)}.bs-in a{display:block;padding:13px 12px;border-radius:12px;text-decoration:none;color:var(--ink);font-weight:600}.bs-in a.on{background:var(--pri-l);color:var(--pri)}
+  .topbar .tp select{font-size:.78rem;padding:6px 8px}.topbar .tp-pill{padding:6px 10px;font-size:.74rem}
 }

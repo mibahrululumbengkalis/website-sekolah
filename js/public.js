@@ -259,7 +259,7 @@ async function submitForm(form, col, msgEl, build, okText) {
     form.reset();
     msg.innerHTML = `<div class="alert">${okText}${col === "ppdb" ? ` Nomor pendaftaran: <strong>${esc(ref.id.slice(0, 8).toUpperCase())}</strong>` : ""}</div>`;
   } catch (e) {
-    console.error(e);
+    console.error("[err]", e && (e.code || e.name));
     msg.innerHTML = `<div class="alert warn">Gagal mengirim. Periksa koneksi lalu coba lagi.</div>`;
   }
   btn.disabled = false;
@@ -329,7 +329,7 @@ async function render() {
   if (!app.firstElementChild || app.querySelector(".loading")) app.innerHTML = `<div class="loading">Memuat…</div>`;
   let html;
   try { html = await (pages[route] || pgBeranda)(); }
-  catch (e) { console.error(e); html = `<div class="wrap section">${empty("Gagal memuat data. Muat ulang halaman.")}</div>`; }
+  catch (e) { console.error("[err]", e && (e.code || e.name)); html = `<div class="wrap section">${empty("Gagal memuat data. Muat ulang halaman.")}</div>`; }
   if (my !== seq) return;
   app.innerHTML = html;
   $$("#nav a[data-r]").forEach(a => a.classList.toggle("on", a.dataset.r === route));

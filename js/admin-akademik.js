@@ -4,8 +4,11 @@ import {
   db, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch, listCol, createStaffAccount
 } from "./firebase.js";
 import { $, $$, esc, safeUrl, toast, today, fmtDate, compressImage } from "./util.js";
+import { openImpor } from "./impor.js";
+import { loadDay, loadRange, renderDay, hitungRekap, PENYEBUT } from "./presensi-siswa.js";
 
 const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const norm = s => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const KEY = t => String(t || "").replace(/[^0-9A-Za-z]+/g, "-");
 const rp = n => "Rp " + new Intl.NumberFormat("id-ID").format(Math.round(Number(n) || 0));
 const num = v => (v === "" || v === null || v === undefined || isNaN(Number(v))) ? null : Number(v);
@@ -58,20 +61,102 @@ const selHTML = (id, opts, val = "") => `<select id="${id}" style="margin:0;widt
 const chunk = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
 const wibToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
 
-// Salin presensi satu rombel/tanggal ke dokumen per-anak yang dapat dibaca orang tua (tanpa data siswa lain)
-export async function konfirmasiPresensi(rid, tgl, sl, data, cat) {
-  for (const part of chunk(sl, 200)) {
-    const b = writeBatch(db);
-    part.forEach(s => b.set(doc(db, "presensi_ortu", `${s.id}_${tgl}`), { siswaId: s.id, rombelId: rid, tanggal: tgl, status: data[s.id] || "H", catatan: (cat && cat[s.id]) || "", updatedAt: serverTimestamp() }));
-    await b.commit();
-  }
-  await updateDoc(doc(db, "presensi_siswa", `${rid}_${tgl}`), { konfirmasi: true, updatedAt: serverTimestamp() });
-}
-
 export function akademikTabs(ctx) {
   const { fieldHTML, readForm, modal, errMsg, wireImages } = ctx;
   const isAdm = () => !ctx.isAdmin || ctx.isAdmin();
-  const logErr = e => { console.error(e); toast(errMsg(e), "err"); };
+  const logErr = e => { console.error("[err]", (e && (e.code || e.name)) || "error"); toast(errMsg(e), "err"); };
+
+  /* ---------- Inisialisasi / data demo / migrasi (idempoten) ---------- */
+  const DEMO_ROMBEL = [["demo-1a", "1A (demo)", 1, 1], ["demo-2a", "2A (demo)", 2, 2]];
+  const DEMO_MAPEL = [["demo-m1", "Matematika (demo)", "Umum", 1], ["demo-m2", "Bahasa Indonesia (demo)", "Umum", 2], ["demo-m3", "Al-Qur’an Hadis (demo)", "Agama", 3]];
+  const DEMO_NAMA = ["Ahmad Contoh", "Budi Contoh", "Citra Contoh", "Dewi Contoh", "Eka Contoh", "Fajar Contoh", "Gita Contoh", "Hadi Contoh", "Indah Contoh", "Joko Contoh", "Kiki Contoh", "Lia Contoh"];
+  async function muatDemo() {
+    const [rb, sw, mp] = await Promise.all([listCol("rombel"), listCol("siswa"), listCol("mapel")]);
+    const has = new Set([...rb.map(x => "r" + x.id), ...sw.map(x => "s" + x.id), ...mp.map(x => "m" + x.id)]);
+    const b = writeBatch(db); let n = 0;
+    DEMO_ROMBEL.forEach(([id, nama, tingkat, urutan]) => { if (!has.has("r" + id)) { b.set(doc(db, "rombel", id), { nama, tingkat, urutan, waliKelas: "", demo: true, createdAt: serverTimestamp() }); n++; } });
+    DEMO_MAPEL.forEach(([id, nama, kelompok, urutan]) => { if (!has.has("m" + id)) { b.set(doc(db, "mapel", id), { nama, kelompok, urutan, demo: true, createdAt: serverTimestamp() }); n++; } });
+    DEMO_NAMA.forEach((nama, i) => { const id = "demo-s" + String(i + 1).padStart(2, "0"); if (!has.has("s" + id)) { b.set(doc(db, "siswa", id), { nama, nisn: "9990000" + String(i + 1).padStart(3, "0"), nis: "D" + (i + 1), jk: i % 2 ? "Perempuan" : "Laki-laki", tempatLahir: "Bengkalis", tglLahir: `201${i % 3 + 5}-0${i % 9 + 1}-1${i % 9}`, rombelId: i < 6 ? "demo-1a" : "demo-2a", statusMasuk: "Baru", status: "aktif", tahunMasuk: String(new Date().getFullYear()), demo: true, createdAt: serverTimestamp() }); n++; } });
+    if (n) await b.commit();
+    return n ? `Data demo dimuat: ${n} dokumen baru.` : "Data demo sudah ada — tidak ada yang ditambahkan.";
+  }
+  async function hapusDemo() {
+    const { query, where, getDocs } = await import("./firebase.js");
+    let n = 0; const del = async refs => { for (const part of chunk(refs, 400)) { const b = writeBatch(db); part.forEach(r => b.delete(r)); await b.commit(); n += part.length; } };
+    for (const rid of DEMO_ROMBEL.map(x => x[0])) for (const col of ["presensi_siswa", "presensi_log", "nilai", "rapor"]) {
+      const s = await getDocs(query(collection(db, col), where("rombelId", "==", rid))); await del(s.docs.map(d => d.ref));
+    }
+    const rw = (await listCol("riwayat_rombel")).filter(x => String(x.siswaId).startsWith("demo-")).map(x => doc(db, "riwayat_rombel", x.id));
+    await del(rw);
+    for (const col of ["siswa", "mapel", "rombel"]) { const l = (await listCol(col)).filter(x => String(x.id).startsWith("demo-")).map(x => doc(db, col, x.id)); await del(l); }
+    return `Data demo dihapus (${n} dokumen).`;
+  }
+  // Presensi format lama: satu dokumen per rombel-hari (ID "<rombel>_<tanggal>" berisi map `data`) → dokumen per siswa
+  async function migrasiPresensi() {
+    const all = await listCol("presensi_siswa"); const lama = all.filter(x => x.data && typeof x.data === "object" && !x.siswaId);
+    if (!lama.length) return "Tidak ada presensi format lama.";
+    const me = (ctx.uid && ctx.uid()) || "migrasi"; let n = 0;
+    for (const x of lama) {
+      const ids = Object.keys(x.data); const b = writeBatch(db);
+      for (const sid of ids) {
+        const ref = doc(db, "presensi_siswa", `${x.tanggal}_${sid}`);
+        if (all.some(y => y.id === ref.id)) continue;
+        b.set(ref, { siswaId: sid, tanggal: x.tanggal, rombelId: x.rombelId, kehadiran: x.data[sid], catatan: (x.catatan || {})[sid] || "", alur: x.konfirmasi ? "dikonfirmasi" : "draf", koreksiN: 0, dicatatOleh: me, ...(x.konfirmasi ? { dikonfirmasiOleh: me, dikonfirmasiAt: serverTimestamp() } : {}), updatedAt: serverTimestamp() }); n++;
+      }
+      b.delete(doc(db, "presensi_siswa", x.id)); await b.commit();
+    }
+    return `Migrasi selesai: ${n} catatan per-siswa dari ${lama.length} dokumen lama.`;
+  }
+
+  /* ================= Data Tenaga (guru & tendik) ================= */
+  const TF = [
+    { k: "nama", l: "Nama lengkap (beserta gelar)", req: 1 }, { k: "nip", l: "NIP" }, { k: "nuptk", l: "NUPTK" }, { k: "jk", l: "Jenis kelamin", t: "select", opts: ["Laki-laki", "Perempuan"] },
+    { k: "tempatLahir", l: "Tempat lahir" }, { k: "tglLahir", l: "Tanggal lahir", t: "date" }, { k: "jabatan", l: "Jabatan / tugas" },
+    { k: "statusKepegawaian", l: "Status kepegawaian", t: "select", opts: ["PNS", "PPPK", "GTY", "GTT", "Honorer", "Tendik"] }, { k: "pendidikan", l: "Pendidikan terakhir" },
+    { k: "tmt", l: "TMT / tanggal mulai tugas", t: "date" }, { k: "hp", l: "No. HP/WA" }, { k: "email", l: "Email" }, { k: "alamat", l: "Alamat", t: "textarea", rows: 2 }];
+  async function tenaga(main) {
+    const rows = await listCol("tenaga"); let q = "";
+    main.innerHTML = `<div class="top noprint"><h1>Data Tenaga</h1><div class="acts"><button class="btn btn-ghost" id="imp">Impor CSV/XLSX</button><button class="btn btn-ghost" id="csv">Unduh CSV</button><button class="btn" id="add">+ Tambah</button></div></div>
+      <p class="muted small">Data induk guru dan tendik (privat; hanya admin/operator). Terpisah dari akun login (Akun Pegawai) dan profil publik (Guru &amp; Staf).</p>
+      <div class="acts noprint" style="margin-bottom:14px"><input id="fq" placeholder="Cari nama/NIP/NUPTK…" style="margin:0;width:240px"></div><div id="list"></div>`;
+    const draw = () => {
+      const v = rows.filter(r => !q || (String(r.nama) + " " + (r.nip || "") + " " + (r.nuptk || "")).toLowerCase().includes(q)).sort(byNama);
+      $("#list").innerHTML = `<div class="tbl-wrap">${v.length ? `<table class="t"><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>NIP / NUPTK</th><th>Status</th><th></th></tr></thead><tbody>${v.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.nama)}</td><td>${esc(r.jabatan || "–")}</td><td>${esc(r.nip || r.nuptk || "–")}</td><td>${esc(r.statusKepegawaian || "–")}</td><td><div class="acts"><button class="btn btn-ghost btn-sm" data-e="${esc(r.id)}">Ubah</button><button class="btn btn-danger btn-sm" data-d="${esc(r.id)}">Hapus</button></div></td></tr>`).join("")}</tbody></table>` : `<div class="empty" style="border:0">Belum ada data tenaga.</div>`}</div>`;
+    };
+    draw();
+    $("#fq").oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+    const edit = r => {
+      const m = modal(`<h3>${r ? "Ubah" : "Tambah"} Tenaga</h3><form class="form">${TF.map(f => fieldHTML(f, r ? r[f.k] : (f.k === "jk" ? "Laki-laki" : ""))).join("")}<div class="btns"><button type="button" class="btn btn-ghost" data-x>Batal</button><button class="btn" type="submit">Simpan</button></div></form>`);
+      m.querySelector("[data-x]").onclick = () => m.remove();
+      m.querySelector("form").onsubmit = async e => {
+        e.preventDefault(); try { const d = readForm(e.target, TF); if (r) await updateDoc(doc(db, "tenaga", r.id), { ...d, updatedAt: serverTimestamp() }); else await addDoc(collection(db, "tenaga"), { ...d, createdAt: serverTimestamp() }); m.remove(); toast("Tersimpan"); await tenaga(main); } catch (err) { logErr(err); }
+      };
+    };
+    $("#add").onclick = () => edit(null);
+    $("#list").addEventListener("click", async e => {
+      const be = e.target.closest("[data-e]"), bd = e.target.closest("[data-d]");
+      if (be) edit(rows.find(x => x.id === be.dataset.e));
+      if (bd && confirm("Hapus data tenaga ini?")) { try { await deleteDoc(doc(db, "tenaga", bd.dataset.d)); toast("Dihapus"); await tenaga(main); } catch (err) { logErr(err); } }
+    });
+    $("#csv").onclick = () => downloadCsv(`tenaga-${today()}.csv`, [TF.map(f => f.l)].concat(rows.sort(byNama).map(r => TF.map(f => r[f.k]))));
+    $("#imp").onclick = () => {
+      const existing = new Map();
+      rows.forEach(r => { if (r.nuptk) existing.set("nuptk:" + r.nuptk, r.id); if (r.nip) existing.set("nip:" + r.nip, r.id); if (r.nama && r.tglLahir) existing.set("nt:" + norm(r.nama) + "|" + r.tglLahir, r.id); });
+      openImpor({
+        modal, title: "Impor Data Tenaga (CSV / XLSX)", collectionName: "tenaga", downloadCsv, onDone: () => tenaga(main), existing,
+        fields: [
+          { k: "nama", l: "Nama lengkap", req: 1, alias: ["nama guru", "nama pegawai", "nama tenaga"] }, { k: "nip", l: "NIP" }, { k: "nuptk", l: "NUPTK" }, { k: "jk", l: "Jenis kelamin", type: "jk", alias: ["jk", "l/p", "lp", "kelamin"] },
+          { k: "tempatLahir", l: "Tempat lahir", alias: ["tmp lahir"] }, { k: "tglLahir", l: "Tanggal lahir", type: "date", alias: ["tgl lahir"] },
+          { k: "jabatan", l: "Jabatan / tugas", alias: ["tugas", "tugas pokok", "tugas tambahan"] }, { k: "statusKepegawaian", l: "Status kepegawaian", alias: ["status", "status pegawai", "status guru"] },
+          { k: "pendidikan", l: "Pendidikan terakhir", alias: ["pendidikan", "jenjang pendidikan"] }, { k: "tmt", l: "TMT", type: "date", alias: ["tmt tugas", "tanggal mulai tugas", "tanggal masuk"] },
+          { k: "hp", l: "No. HP/WA", alias: ["no hp", "telepon", "hp/wa", "no wa", "telp"] }, { k: "email", l: "Email", type: "email" }, { k: "alamat", l: "Alamat" }],
+        keys: r => [r.nuptk ? "nuptk:" + r.nuptk : null, r.nip ? "nip:" + r.nip : null, r.nama && r.tglLahir ? "nt:" + norm(r.nama) + "|" + r.tglLahir : null].filter(Boolean),
+        extra: r => !r.nip && !r.nuptk && !r.tglLahir ? { warn: "tanpa NIP/NUPTK/tgl lahir — pemeriksaan duplikat terbatas" } : {},
+        finish: r => r,
+        templateRows: [["nama", "nip", "nuptk", "jk", "tempatLahir", "tglLahir", "jabatan", "statusKepegawaian", "pendidikan", "tmt", "hp", "email", "alamat"], ["Contoh Guru, S.Pd.", "", "1234567890123456", "Perempuan", "Bengkalis", "1990-01-15", "Guru Kelas", "GTY", "S1", "2015-07-13", "08123456789", "guru@contoh.id", "Alamat contoh"]]
+      });
+    };
+  }
 
   /* ================= Pengaturan Akademik ================= */
   async function akad(main) {
@@ -83,10 +168,19 @@ export function akademikTabs(ctx) {
       { k: "kepala", l: "Nama kepala madrasah (untuk rapor)" }, { k: "nipKepala", l: "NIP kepala madrasah" }, { k: "tempat", l: "Tempat penerbitan rapor" }];
     main.innerHTML = `<div class="top"><h1>Pengaturan Akademik</h1></div><div class="settings-grp"><form class="form" id="f-akad">${F.map(f => fieldHTML(f, c[f.k])).join("")}
       <p class="muted small" style="margin:0">Nilai akhir = rata-rata berbobot dari komponen yang sudah diisi (komponen kosong tidak dihitung). Bobot tidak harus berjumlah 100.</p>
-      <button class="btn" type="submit">Simpan</button></form></div>`;
+      <button class="btn" type="submit">Simpan</button></form></div>
+      <div class="settings-grp" style="margin-top:18px"><h3 style="margin-top:0">Inisialisasi &amp; Data Demo</h3>
+        <p class="muted small">Semua tombol aman dijalankan ulang: tidak menimpa data yang sudah ada. Data demo memakai nama fiktif dengan ID berawalan <code>demo-</code> sehingga bisa dihapus tanpa menyentuh data asli.</p>
+        <div class="acts" style="flex-wrap:wrap"><button class="btn btn-ghost" id="ini">Inisialisasi pengaturan</button><button class="btn btn-ghost" id="dm1">Muat data demo</button>${isAdm() ? `<button class="btn btn-danger" id="dm0">Hapus data demo</button><button class="btn btn-ghost" id="mig">Migrasi presensi format lama</button>` : ""}</div><div id="inimsg" class="muted small" style="margin-top:10px"></div></div>`;
+    const say = t => { $("#inimsg").textContent = t; };
+    const lock = fn => async ev => { const b = ev.currentTarget; if (b.disabled) return; $$(".acts .btn", b.parentElement).forEach(x => x.disabled = true); try { say(await fn()); } catch (e) { logErr(e); say("Gagal. Tidak ada perubahan yang merusak data; coba lagi."); } $$(".acts .btn", b.parentElement).forEach(x => x.disabled = false); };
+    $("#ini").onclick = lock(async () => { const r = doc(db, "akademik", "config"); if ((await getDoc(r)).exists()) return "Pengaturan sudah ada — tidak diubah."; await setDoc(r, { ...DEF(), createdAt: serverTimestamp() }); return "Pengaturan awal dibuat."; });
+    $("#dm1").onclick = lock(() => muatDemo());
+    if ($("#dm0")) $("#dm0").onclick = lock(async () => { if (!confirm("Hapus SEMUA data demo (rombel, siswa, mapel, presensi, nilai, rapor berawalan demo-)? Data asli tidak disentuh.")) return "Dibatalkan."; return hapusDemo(); });
+    if ($("#mig")) $("#mig").onclick = lock(() => migrasiPresensi());
     $("#f-akad").addEventListener("submit", async e => {
       e.preventDefault();
-      try { await setDoc(doc(db, "akademik", "config"), { ...readForm(e.target, F), updatedAt: serverTimestamp() }, { merge: true }); window.__tapel = e.target.tapel.value.trim(); toast("Tersimpan"); } catch (err) { logErr(err); }
+      try { await setDoc(doc(db, "akademik", "config"), { ...readForm(e.target, F), updatedAt: serverTimestamp() }, { merge: true }); window.__tapel = e.target.tapel.value.trim(); window.dispatchEvent(new Event("cfg-changed")); toast("Tersimpan"); } catch (err) { logErr(err); }
     });
   }
 
@@ -170,35 +264,22 @@ export function akademikTabs(ctx) {
     $("#csv").onclick = () => downloadCsv(`siswa-${today()}.csv`, [["Nama", "NISN", "NIS", "JK", "Tempat lahir", "Tgl lahir", "Rombel", "Ayah", "Ibu", "Wali", "HP", "Alamat", "Status"]]
       .concat(view().map(s => [s.nama, s.nisn, s.nis, s.jk, s.tempatLahir, s.tglLahir, rmap[s.rombelId] || "", s.namaAyah, s.namaIbu, s.wali, s.hp, s.alamat, s.status || "aktif"])));
     $("#imp").onclick = () => {
-      const m = modal(`<h3>Impor Siswa dari CSV</h3><p class="muted small">Kolom (baris pertama judul): <b>nama, nisn, nis, jk, tempatLahir, tglLahir, rombel, namaAyah, namaIbu, hp, alamat</b>. Tanggal format YYYY-MM-DD, jk = Laki-laki/Perempuan, rombel harus sama dengan nama rombel yang sudah dibuat.</p>
-        <p><button class="btn btn-ghost btn-sm" id="tpl">Unduh templat</button></p><label class="f">Berkas CSV<input type="file" id="cf" accept=".csv,text/csv"></label><div id="prev" class="muted small" style="margin-top:10px"></div>
-        <div class="btns"><button type="button" class="btn btn-ghost" data-x>Tutup</button><button class="btn" id="go" disabled>Impor</button></div>`);
-      m.querySelector("[data-x]").onclick = () => m.remove();
-      m.querySelector("#tpl").onclick = () => downloadCsv("templat-siswa.csv", [["nama", "nisn", "nis", "jk", "tempatLahir", "tglLahir", "rombel", "namaAyah", "namaIbu", "hp", "alamat"], ["Contoh Siswa", "0123456789", "1001", "Laki-laki", "Bengkalis", "2018-05-20", rombel[0] ? rombel[0].nama : "1A", "Ayah", "Ibu", "08123456789", "Alamat"]]);
-      let parsed = [];
-      m.querySelector("#cf").onchange = async e => {
-        const f = e.target.files[0]; if (!f) return;
-        const rr = parseCsv(await f.text()); const h = rr.shift().map(x => x.trim());
-        const idx = k => h.findIndex(x => x.toLowerCase() === k.toLowerCase());
-        const byName = Object.fromEntries(rombel.map(r => [String(r.nama).toLowerCase(), r.id]));
-        parsed = rr.map(r => { const g = k => idx(k) >= 0 ? String(r[idx(k)] || "").trim() : ""; const rn = g("rombel");
-          return { nama: g("nama"), nisn: g("nisn"), nis: g("nis"), jk: /^p/i.test(g("jk")) ? "Perempuan" : "Laki-laki", tempatLahir: g("tempatLahir"), tglLahir: g("tglLahir"), rombelId: byName[rn.toLowerCase()] || "", rombelNama: rn,
-            namaAyah: g("namaAyah"), namaIbu: g("namaIbu"), wali: "", hp: g("hp"), alamat: g("alamat"), statusMasuk: "Baru", asalSekolah: "", tahunMasuk: c.tapel.slice(0, 4), status: "aktif" }; }).filter(x => x.nama);
-        const bad = parsed.filter(x => x.rombelNama && !x.rombelId).length;
-        m.querySelector("#prev").innerHTML = `${parsed.length} baris siap diimpor.${bad ? ` <b style="color:var(--red)">${bad} baris memakai nama rombel yang belum ada (rombel dikosongkan).</b>` : ""}`;
-        m.querySelector("#go").disabled = !parsed.length;
-      };
-      m.querySelector("#go").onclick = async ev => {
-        ev.target.disabled = true;
-        try {
-          for (const part of chunk(parsed, 200)) {
-            const b = writeBatch(db);
-            part.forEach(p => { const { rombelNama, ...d } = p; b.set(doc(collection(db, "siswa")), { ...d, createdAt: serverTimestamp() }); });
-            await b.commit();
-          }
-          m.remove(); toast(`${parsed.length} siswa diimpor`); await siswa(main);
-        } catch (err) { logErr(err); ev.target.disabled = false; }
-      };
+      const byName = Object.fromEntries(rombel.map(r => [String(r.nama).trim().toLowerCase(), r.id]));
+      const existing = new Map();
+      rows.forEach(s => { if (s.nisn) existing.set("nisn:" + s.nisn, s.id); if (s.nama && s.tglLahir) existing.set("nt:" + norm(s.nama) + "|" + s.tglLahir, s.id); });
+      openImpor({
+        modal, title: "Impor Siswa (CSV / XLSX)", collectionName: "siswa", downloadCsv, onDone: () => siswa(main), existing,
+        fields: [
+          { k: "nama", l: "Nama lengkap", req: 1, alias: ["nama siswa", "nama peserta didik", "peserta didik"] }, { k: "nisn", l: "NISN" }, { k: "nis", l: "NIS", alias: ["nomor induk", "no induk"] },
+          { k: "jk", l: "Jenis kelamin", type: "jk", alias: ["jk", "l/p", "lp", "kelamin"] }, { k: "tempatLahir", l: "Tempat lahir", alias: ["tmp lahir", "tempat"] },
+          { k: "tglLahir", l: "Tanggal lahir", type: "date", alias: ["tgl lahir"] }, { k: "rombel", l: "Rombel / kelas", alias: ["kelas", "rombongan belajar"] },
+          { k: "namaAyah", l: "Nama ayah", alias: ["ayah", "nama ayah kandung"] }, { k: "namaIbu", l: "Nama ibu", alias: ["ibu", "nama ibu kandung"] },
+          { k: "hp", l: "No. HP/WA orang tua", alias: ["no hp", "telepon", "hp/wa", "no wa", "telp"] }, { k: "alamat", l: "Alamat" }],
+        keys: r => [r.nisn ? "nisn:" + r.nisn : null, r.nama && r.tglLahir ? "nt:" + norm(r.nama) + "|" + r.tglLahir : null].filter(Boolean),
+        extra: r => r.rombel && !byName[r.rombel.toLowerCase()] ? { warn: `rombel “${r.rombel}” belum ada (dikosongkan)` } : {},
+        finish: r => { const { rombel: rn, ...d } = r; return { ...d, rombelId: byName[String(rn || "").toLowerCase()] || "", jk: d.jk || "Laki-laki", statusMasuk: "Baru", asalSekolah: "", tahunMasuk: c.tapel.slice(0, 4), status: "aktif", wali: "" }; },
+        templateRows: [["nama", "nisn", "nis", "jk", "tempatLahir", "tglLahir", "rombel", "namaAyah", "namaIbu", "hp", "alamat"], ["Contoh Siswa", "0123456789", "1001", "Laki-laki", "Bengkalis", "2018-05-20", rombel[0] ? rombel[0].nama : "1A", "Ayah Contoh", "Ibu Contoh", "08123456789", "Alamat contoh"]]
+      });
     };
   }
 
@@ -243,41 +324,19 @@ export function akademikTabs(ctx) {
   }
 
   /* ================= Presensi Siswa ================= */
-  const ST = [["H", "Hadir"], ["S", "Sakit"], ["I", "Izin"], ["A", "Alpa"]];
   async function absen(main) {
     const [rombel, siswaAll] = await Promise.all([listCol("rombel"), listCol("siswa")]);
-    main.innerHTML = `<div class="top"><h1>Presensi Siswa</h1><div class="acts" style="flex-wrap:wrap">${selHTML("ar", optRombel(rombel))}<input type="date" id="at" value="${wibToday()}" style="margin:0;width:auto"><button class="btn" id="go">Tampilkan</button></div></div><div id="out"></div>`;
+    const canConfirm = isAdm() || !!(ctx.peran && ctx.peran().includes("operator"));
+    main.innerHTML = `<div class="top"><h1>Presensi Siswa</h1><div class="acts" style="flex-wrap:wrap">${selHTML("ar", optRombel(rombel))}<input type="date" id="at" value="${wibToday()}" style="margin:0;width:auto"><button class="btn" id="go">Tampilkan</button></div></div>
+      <p class="muted small">Alur: <b>Draf → Dikirim → Dikonfirmasi</b>. Wali kelas mengisi dan mengirim; admin/operator mengonfirmasi. Orang tua hanya melihat yang Dikonfirmasi. Mengubah status yang sudah dikonfirmasi wajib beralasan dan tercatat.</p><div id="out"></div>`;
     $("#go").onclick = async () => {
       const rid = $("#ar").value, tgl = $("#at").value; if (!rid || !tgl) return toast("Pilih rombel dan tanggal", "err");
       const out = $("#out"); out.innerHTML = `<div class="loading">Memuat…</div>`;
       try {
         const sl = siswaAll.filter(s => s.rombelId === rid && (s.status || "aktif") === "aktif").sort(byNama);
-        const ref = doc(db, "presensi_siswa", `${rid}_${tgl}`); const snap = await getDoc(ref);
-        const old = snap.exists() ? snap.data() : null; const data = old ? old.data || {} : {}; const cat = old ? old.catatan || {} : {};
+        const recs = await loadDay(rid, tgl);
         const rn = (rombel.find(r => r.id === rid) || {}).nama || "";
-        out.innerHTML = `<p class="muted">${old ? "Presensi sudah tersimpan; perubahan memerlukan alasan." : "Belum ada presensi untuk tanggal ini (pilihan awal: Hadir)."}</p>
-          <div class="tbl-wrap">${sl.length ? `<table class="t"><thead><tr><th>No</th><th>Nama</th>${ST.map(([k, l]) => `<th>${l}</th>`).join("")}<th>Catatan</th></tr></thead><tbody>
-          ${sl.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(s.nama)}</td>${ST.map(([k]) => `<td><input type="radio" name="st_${esc(s.id)}" value="${k}" ${(data[s.id] || "H") === k ? "checked" : ""} style="margin:0"></td>`).join("")}<td><input name="ct_${esc(s.id)}" value="${esc(cat[s.id] || "")}" maxlength="120" style="margin:0;min-width:140px"></td></tr>`).join("")}</tbody></table>` : `<div class="empty" style="border:0">Belum ada siswa aktif di rombel ini.</div>`}</div>
-          <div class="acts" style="margin-top:14px"><button class="btn btn-ghost" id="allh">Semua hadir</button><button class="btn" id="save" ${sl.length ? "" : "disabled"}>Simpan presensi</button>${old && sl.length ? `<button class="btn btn-ghost" id="konf">${old.konfirmasi ? "Perbarui konfirmasi ke orang tua" : "Konfirmasi ke orang tua"}</button>` : ""}</div>
-          ${old && (old.koreksi || []).length ? `<h3 style="margin-top:22px">Riwayat koreksi</h3><div class="tbl-wrap"><table class="t"><thead><tr><th>Waktu</th><th>Siswa</th><th>Perubahan</th><th>Alasan</th></tr></thead><tbody>${old.koreksi.map(k => `<tr><td>${esc(fmtDate(k.waktu))}</td><td>${esc(k.nama)}</td><td>${esc(k.dari)} → ${esc(k.ke)}</td><td>${esc(k.alasan)}</td></tr>`).join("")}</tbody></table></div>` : ""}`;
-        $("#allh").onclick = () => $$("input[type=radio][value=H]", out).forEach(x => x.checked = true);
-        const kf = $("#konf"); if (kf) kf.onclick = async () => { if (!confirm("Tampilkan presensi tersimpan ini kepada orang tua masing-masing siswa?")) return; try { await konfirmasiPresensi(rid, tgl, sl, data, cat); toast("Presensi dikonfirmasi ke orang tua"); $("#go").click(); } catch (e) { logErr(e); } };
-        $("#save").onclick = async () => {
-          const nd = {}, nc = {};
-          sl.forEach(s => { nd[s.id] = (out.querySelector(`input[name="st_${s.id}"]:checked`) || {}).value || "H"; const t = (out.querySelector(`input[name="ct_${s.id}"]`) || {}).value.trim(); if (t) nc[s.id] = t; });
-          const diffs = old ? sl.filter(s => (data[s.id] || "H") !== nd[s.id]).map(s => ({ siswaId: s.id, nama: s.nama, dari: data[s.id] || "H", ke: nd[s.id] })) : [];
-          const commit = async alasan => {
-            try {
-              const kor = [...(old && old.koreksi || []), ...diffs.map(d => ({ ...d, alasan, waktu: new Date().toISOString() }))];
-              await setDoc(ref, { rombelId: rid, rombelNama: rn, tanggal: tgl, data: nd, catatan: nc, koreksi: kor, updatedAt: serverTimestamp() });
-              toast("Presensi tersimpan"); $("#go").click();
-            } catch (e) { logErr(e); }
-          };
-          if (!diffs.length) return commit("");
-          const m = modal(`<h3>Alasan koreksi</h3><p class="muted small">${diffs.length} perubahan status: ${diffs.map(d => esc(d.nama) + " (" + d.dari + "→" + d.ke + ")").join(", ")}</p><form class="form"><label class="f">Alasan <span class="req">*</span><textarea name="al" required maxlength="200" rows="3"></textarea></label><div class="btns"><button type="button" class="btn btn-ghost" data-x>Batal</button><button class="btn" type="submit">Simpan koreksi</button></div></form>`);
-          m.querySelector("[data-x]").onclick = () => m.remove();
-          m.querySelector("form").onsubmit = ev => { ev.preventDefault(); const a = ev.target.al.value.trim(); m.remove(); commit(a); };
-        };
+        renderDay(out, { rid, rn, tgl, sl, recs, canConfirm, cls: { wrap: "tbl-wrap", tbl: "t", acts: "acts" }, reload: () => $("#go").click(), errText: errMsg });
       } catch (e) { logErr(e); out.innerHTML = ""; }
     };
   }
@@ -287,7 +346,8 @@ export function akademikTabs(ctx) {
     const [rombel, siswaAll, c] = await Promise.all([listCol("rombel"), listCol("siswa"), cfg()]);
     const now = new Date(); const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     main.innerHTML = `<div class="top noprint"><h1>Rekap Presensi Siswa</h1></div><div class="acts noprint" style="flex-wrap:wrap;margin-bottom:14px">${selHTML("rr", optRombel(rombel))}
-      ${selHTML("rm", [["bulan", "Bulanan"], ["semester", "Semester aktif"], ["tahun", "Tahun pelajaran aktif"]])}<input type="month" id="rb" value="${ym}" style="margin:0;width:auto"><button class="btn" id="go">Tampilkan</button></div><div id="out"></div>`;
+      ${selHTML("rm", [["bulan", "Bulanan"], ["semester", "Semester aktif"], ["tahun", "Tahun pelajaran aktif"]])}<input type="month" id="rb" value="${ym}" style="margin:0;width:auto">
+      ${selHTML("rs", [["semua", "Semua status data"], ["konf", "Hanya Dikonfirmasi"]])}<button class="btn" id="go">Tampilkan</button></div><div id="out"></div>`;
     $("#rm").onchange = () => { $("#rb").hidden = $("#rm").value !== "bulan"; };
     $("#go").onclick = async () => {
       const rid = $("#rr").value; if (!rid) return toast("Pilih rombel", "err");
@@ -297,18 +357,20 @@ export function akademikTabs(ctx) {
       else { [a, b] = tapelYear(c.tapel); label = `Tahun pelajaran ${c.tapel}`; }
       const out = $("#out"); out.innerHTML = `<div class="loading">Memuat…</div>`;
       try {
-        const recs = (await listColWhere("presensi_siswa", "rombelId", rid)).filter(r => r.tanggal >= a && r.tanggal <= b);
+        const recs = await loadRange(rid, a, b);
         const sl = siswaAll.filter(s => s.rombelId === rid && (s.status || "aktif") === "aktif").sort(byNama);
-        const rows = sl.map(s => { const o = { H: 0, S: 0, I: 0, A: 0 }; recs.forEach(r => { const v = (r.data || {})[s.id]; if (v && o[v] !== undefined) o[v]++; }); const t = o.H + o.S + o.I + o.A; return { s, ...o, t, p: t ? Math.round(o.H / t * 100) : 0 }; });
+        const { hari, rows } = hitungRekap(sl, recs, $("#rs").value === "konf");
         const rn = (rombel.find(r => r.id === rid) || {}).nama;
-        out.innerHTML = `<h2 class="print-only">Rekap Presensi Siswa ${esc(rn)} – ${esc(label)}</h2><p class="muted noprint">${esc(rn)} · ${esc(label)} · ${recs.length} hari tercatat</p>
-          <div class="tbl-wrap">${rows.length ? `<table class="t"><thead><tr><th>No</th><th>Nama</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Hari</th><th>% Hadir</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.s.nama)}</td><td>${r.H}</td><td>${r.S}</td><td>${r.I}</td><td>${r.A}</td><td>${r.t}</td><td>${r.p}%</td></tr>`).join("")}</tbody></table>` : `<div class="empty" style="border:0">Tidak ada siswa.</div>`}</div>
+        out.innerHTML = `<h2 class="print-only">Rekap Presensi Siswa ${esc(rn)} – ${esc(label)}</h2><p class="muted noprint">${esc(rn)} · ${esc(label)} · ${hari} hari efektif</p>
+          <div class="tbl-wrap">${rows.length ? `<table class="t"><thead><tr><th>No</th><th>Nama</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Belum diisi</th><th>% Hadir</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.s.nama)}</td><td>${r.H}</td><td>${r.S}</td><td>${r.I}</td><td>${r.A}</td><td>${r.belum}</td><td>${r.p}%</td></tr>`).join("")}</tbody></table>` : `<div class="empty" style="border:0">Tidak ada siswa.</div>`}</div>
+          <p class="muted small">${esc(PENYEBUT)} Siswa yang pindah rombel dihitung pada rombel tempat presensi dicatat.</p>
           <div class="acts noprint" style="margin-top:14px"><button class="btn btn-ghost" id="csv" ${rows.length ? "" : "disabled"}>Unduh CSV</button><button class="btn" id="prn" ${rows.length ? "" : "disabled"}>Cetak / Simpan PDF</button></div>`;
-        const csv = $("#csv"); if (csv) csv.onclick = () => downloadCsv(`rekap-presensi-${rn}-${a}.csv`, [["No", "Nama", "Hadir", "Sakit", "Izin", "Alpa", "Hari", "Persen"]].concat(rows.map((r, i) => [i + 1, r.s.nama, r.H, r.S, r.I, r.A, r.t, r.p])));
+        const csv = $("#csv"); if (csv) csv.onclick = () => downloadCsv(`rekap-presensi-${rn}-${a}.csv`, [["No", "Nama", "Hadir", "Sakit", "Izin", "Alpa", "Belum diisi", "Hari efektif", "Persen hadir"]].concat(rows.map((r, i) => [i + 1, r.s.nama, r.H, r.S, r.I, r.A, r.belum, hari, r.p])));
         const prn = $("#prn"); if (prn) prn.onclick = () => window.print();
       } catch (e) { logErr(e); out.innerHTML = ""; }
     };
   }
+
   async function listColWhere(name, field, val) {
     const { query, where, getDocs } = await import("./firebase.js");
     const s = await getDocs(query(collection(db, name), where(field, "==", val)));
@@ -363,13 +425,13 @@ export function akademikTabs(ctx) {
           try {
             const nv = (await listColWhere("nilai", "rombelId", rid)).filter(x => x.tapel === c.tapel && x.semester === c.semester);
             const [a, b] = tapelRange(c.tapel, c.semester);
-            const pres = (await listColWhere("presensi_siswa", "rombelId", rid)).filter(x => x.tanggal >= a && x.tanggal <= b);
+            const pres = await loadRange(rid, a, b);
             const mp = [...mapel].sort(byUrut);
             for (const part of chunk(sl.filter(s => !rmap[s.id] || rmap[s.id].status === "draf"), 150)) {
               const bt = writeBatch(db);
               part.forEach(s => {
                 const nilaiRows = mp.map(m => { const d = nv.find(x => x.mapelId === m.id); const v = d ? akhir((d.data || {})[s.id], c) : null; return { mapelId: m.id, nama: m.nama, kelompok: m.kelompok || "", akhir: v, predikat: predikat(v) }; }).filter(x => x.akhir !== null);
-                const ab = { S: 0, I: 0, A: 0 }; pres.forEach(p => { const v = (p.data || {})[s.id]; if (ab[v] !== undefined) ab[v]++; });
+                const ab = { S: 0, I: 0, A: 0 }; pres.forEach(p => { if (p.siswaId === s.id && ab[p.kehadiran] !== undefined) ab[p.kehadiran]++; });
                 const old = rmap[s.id] || {};
                 bt.set(doc(db, "rapor", `${KEY(c.tapel)}_${c.semester}_${s.id}`), {
                   siswaId: s.id, nama: s.nama, nisn: s.nisn || "", nis: s.nis || "", rombelId: rid, rombelNama: rn, tapel: c.tapel, semester: c.semester, status: "draf", nilai: nilaiRows,
@@ -581,5 +643,5 @@ export function akademikTabs(ctx) {
     };
   }
 
-  return { laporan, persetujuan, wali, akad, siswa, naik, absen, rekapSiswa, nilai, rapor, kas, realisasi };
+  return { laporan, persetujuan, wali, akad, tenaga, siswa, naik, absen, rekapSiswa, nilai, rapor, kas, realisasi };
 }

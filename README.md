@@ -94,3 +94,7 @@ Link guru: `https://mibahrululumbengkalis.github.io/website-sekolah/guru.html` (
 - Pegawai (`pegawai/{uid}.peran`): guru, kepala, bendahara, sarpras, tendik. Kepala/Bendahara/Sarpras login di admin.html dan hanya melihat menu perannya; guru/wali kelas dialihkan ke guru.html.
 - Orang tua (`wali/{uid}`): dibuat operator di Admin → Kesiswaan → Akun Orang Tua, ditautkan ke anak. Hanya melihat presensi yang dikonfirmasi, rapor yang dipublikasikan, dan Info Orang Tua.
 - **Publish ulang `firestore.rules`** setiap ada pembaruan.
+
+
+## Skema data
+Lihat [docs/SKEMA-DATA.md](docs/SKEMA-DATA.md) untuk koleksi, kolom, kunci, relasi, dan aturan proses.

@@ -198,7 +198,7 @@ function izinForm() {
       b.set(doc(db, "presensi", docId(uid, tgl)), { uid, nama: S.peg.nama, tanggal: tgl, status: f.status.value, ket: f.ket.value.trim() });
       await b.commit(); ov.remove(); toast("Keterangan tercatat."); await loadAll(); viewHome();
     } catch (err) {
-      console.error(err);
+      console.error("[err]", err && (err.code || err.name));
       toast(err.code === "permission-denied" ? "Ditolak server. Periksa tanggal & jam perangkat atau Anda sudah presensi hari ini." : "Gagal mengirim", "err");
       btn.disabled = false;
     }
@@ -216,6 +216,6 @@ else onAuthStateChanged(auth, async user => {
     S.peg = p.data();
     await loadAll();
     viewHome();
-  } catch (e) { console.error(e); viewMsg("Gagal memuat", "Periksa koneksi lalu muat ulang halaman."); }
+  } catch (e) { console.error("[err]", e && (e.code || e.name)); viewMsg("Gagal memuat", "Periksa koneksi lalu muat ulang halaman."); }
 });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
