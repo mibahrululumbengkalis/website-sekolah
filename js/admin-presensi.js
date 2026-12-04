@@ -148,7 +148,7 @@ export function presensiTabs(ctx) {
   async function pegawai(main) {
     const rows = (await listCol("pegawai")).sort((a, b) => a.nama.localeCompare(b.nama));
     main.innerHTML = `<div class="top"><h1>Akun Pegawai</h1><button class="btn" id="add">+ Tambah akun pegawai</button></div>
-      <p class="muted small">Setiap guru login di <code>guru.html</code> (portal guru; presensi tetap bisa lewat <code>presensi.html</code>) dengan email dan kata sandi di bawah. Gunakan email aktif milik guru agar fitur “Lupa kata sandi” berfungsi.</p>
+      <p class="muted small">Setiap guru login di <b>portalguru.mibahrululum.id</b> (portal guru; presensi langsung lewat <b>presensiguru.mibahrululum.id</b>) dengan email dan kata sandi di bawah. Gunakan email aktif milik guru agar fitur “Lupa kata sandi” berfungsi.</p>
       <div class="tbl-wrap">${rows.length ? `<table class="t"><thead><tr><th>Nama</th><th>Jabatan</th><th>Peran</th><th>Email</th><th>Mulai</th><th>Status</th><th></th></tr></thead><tbody>
       ${rows.map(p => `<tr><td>${esc(p.nama)}</td><td>${esc(p.jabatan || "")}</td><td>${esc((p.peran || []).join(", ") || "–")}</td><td>${esc(p.email || "")}</td><td>${esc(p.mulai ? tglID(p.mulai) : "")}</td><td>${p.aktif ? '<span class="pill diterima">Aktif</span>' : '<span class="pill ditolak">Nonaktif</span>'}</td>
         <td><div class="acts"><button class="btn btn-ghost btn-sm" data-e="${esc(p.id)}">Ubah</button><button class="btn btn-ghost btn-sm" data-r="${esc(p.id)}">Reset sandi</button><button class="btn btn-danger btn-sm" data-del="${esc(p.id)}">Hapus</button></div></td></tr>`).join("")}
