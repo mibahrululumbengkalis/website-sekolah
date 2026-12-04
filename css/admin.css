@@ -87,8 +87,7 @@ body.admin{--pri-d:color-mix(in srgb,var(--pri) 72%,#000);--pri-l:color-mix(in s
 .mg.open>.mg-h{background:rgba(255,255,255,.08)}
 a.mg-solo{text-decoration:none;color:#fff;font-weight:700}
 .side .mg>a.mg-solo.on{background:var(--acc);color:#06371f;box-shadow:0 4px 14px rgba(0,0,0,.18)}
-.mg-b{display:none;padding:2px 0 6px 18px;margin-left:20px;border-left:1.5px solid rgba(255,255,255,.18)}
-.mg.open>.mg-b{display:grid;gap:2px}
+.mg-b{padding:2px 0 6px 18px;margin-left:20px;border-left:1.5px solid rgba(255,255,255,.18)}
 .mg-b a{padding:9px 12px;font-size:.9rem;font-weight:600}
 .side .grp{display:none}
 
@@ -123,22 +122,31 @@ body.admin .modal .box h3{font-size:1.05rem}
 body.admin .main{padding:22px 24px}
 body.admin .side h2{color:#fff;font-size:.98rem}
 
-/* Sidebar bisa diciutkan (hanya ikon) */
-.collapse-btn{display:grid;place-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;width:36px;height:36px;cursor:pointer;color:var(--pri-d)}
-@media(max-width:900px){.collapse-btn{display:none}}
-.shell{transition:grid-template-columns .2s}
+/* Sidebar bisa diciutkan (hanya ikon) — tombol di garis tepi kanan sidebar, transisi halus */
+.shell{--ease:cubic-bezier(.4,0,.2,1);transition:grid-template-columns .32s var(--ease)}
+.side{overflow-x:hidden}
+.side a,.mg-h,.brand-a h2{white-space:nowrap}
+.mg-h span,.side a span,.brand-a h2,.mg-h .chev{transition:opacity .2s var(--ease)}
+.brand-a{transition:padding .32s var(--ease)}
+/* Submenu membuka/menutup halus */
+.mg-b{display:grid;gap:2px;max-height:0;overflow:hidden;opacity:0;padding-top:0;padding-bottom:0;transition:max-height .3s var(--ease),opacity .2s var(--ease),padding .3s var(--ease)}
+.mg.open>.mg-b{max-height:720px;opacity:1;padding-top:2px;padding-bottom:6px}
+.edge-toggle{display:none}
 @media(min-width:901px){
+  .edge-toggle{display:grid;place-items:center;position:fixed;top:26px;left:222px;z-index:75;width:28px;height:28px;padding:0;border-radius:50%;background:#fff;color:var(--pri-d);border:1px solid var(--line);box-shadow:0 2px 10px rgba(6,55,31,.18);cursor:pointer;transition:left .32s var(--ease),transform .15s,box-shadow .15s}
+  .edge-toggle:hover{transform:scale(1.1);box-shadow:0 4px 14px rgba(6,55,31,.28)}
+  .edge-toggle:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+  .edge-toggle svg{width:16px;height:16px;transition:transform .32s var(--ease)}
+  .shell.min .edge-toggle{left:54px}
+  .shell.min .edge-toggle svg{transform:rotate(180deg)}
   .shell.min{grid-template-columns:68px 1fr}
-  .shell.min .side{padding:16px 8px;align-items:center}
-  .shell.min .brand-a h2,.shell.min .mg-h span,.shell.min .mg-h .chev,.shell.min .mg-b,.shell.min .foot-links a span{display:none}
-  .shell.min .brand-a{text-align:center}.shell.min .brand-a img{margin:0 auto 6px}
-  .shell.min .side nav{width:100%}
-  .shell.min .mg-h{justify-content:center;padding:11px 0;position:relative}
-  .shell.min .mg-h .cnt{position:absolute;top:2px;right:6px;display:inline-block!important;padding:0 5px;font-size:.62rem}
-  .shell.min .mg-h .cnt{display:inline-block}
-  .shell.min .foot-links a{justify-content:center;padding:11px 0}
-  .shell.min .foot-links{width:100%}
+  .shell.min .brand-a{padding-left:3px;padding-right:3px}
+  .shell.min .brand-a h2,.shell.min .mg-h span:not(.cnt),.shell.min .mg-h .chev,.shell.min .side a span:not(.cnt){opacity:0;pointer-events:none}
+  .shell.min .mg-b{max-height:0;opacity:0;padding-top:0;padding-bottom:0}
+  .shell.min .mg-h{position:relative}
+  .shell.min .mg-h .cnt{position:absolute;top:2px;left:30px;padding:0 5px;font-size:.62rem}
 }
+@media(prefers-reduced-motion:reduce){.shell,.edge-toggle,.edge-toggle svg,.mg-b,.brand-a,.mg-h span,.side a span{transition:none!important}}
 
 /* ===== Tahap 4: TP/semester, navigasi ponsel ===== */
 .tp{display:inline-flex;gap:6px}.tp select{margin:0;padding:7px 10px;border-radius:99px;font-weight:700;color:var(--pri-d);background:var(--pri-l);border:1px solid var(--line);width:auto}
