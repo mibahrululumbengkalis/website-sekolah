@@ -419,7 +419,7 @@ async function tabDashboard(main) {
   const cbWarn = cb === null || (cb && cb.hari > 30);
   const nama = (state.user && state.user.email) || "";
 
-  main.innerHTML = `<div class="db"><div class="top"><h1>Dashboard</h1></div>
+  main.innerHTML = `<div class="db db-fit"><div class="top"><h1>Dashboard</h1></div>
   <div class="db-row1">
     <section><h3 class="db-h">Ringkasan</h3>
       <div class="db-hero">
@@ -431,16 +431,15 @@ async function tabDashboard(main) {
     </section>
     <section><h3 class="db-h">Akademik hari ini</h3>
       <div class="akd-grid">
-        <a class="dbc ring-card" href="#rekap">${ring}<div class="ring-txt"><span>Guru &amp; pegawai hadir hari ini</span><b>${ghd}/${pegAktif}</b></div></a>
+        <div class="ring-cell"><a class="dbc ring-card" href="#rekap">${ring}<div class="ring-txt"><span>Guru &amp; pegawai hadir hari ini</span><b>${ghd}/${pegAktif}</b></div></a></div>
         <a class="dbc att" href="#rekapsiswa"><div class="att-txt"><span>Kehadiran siswa hari ini</span><b>${pct === null ? "–" : pct + "%"}</b><small>(${hadir}/${pres.length} tercatat)</small></div>${chip("laporan", "c-blue att-ic")}<div class="bars" aria-hidden="true">${bars}</div></a>
         ${mini("absen", `${sudah}/${rbAda.length}`, rbAda.length - sudah ? `Rombel sudah isi presensi (${rbAda.length - sudah} belum)` : "Rombel sudah isi presensi", "absen", "c-orange")}
         ${mini("rombel", num(rombel.length), "Rombel", "rombel", "c-mint")}
         ${mini("rapor", `${pub}/${rp.length}`, "Rapor terpublikasi semester ini", "rapor", "c-coral")}
-        ${mini("backup", cbV, "Sejak cadangan data terakhir", "backup", "c-mint", cbWarn ? "warm" : "")}
+        ${mini("backup", cbV, cbWarn ? `Sejak cadangan terakhir · <u>${cb ? "segera" : "perlu"} dicadangkan</u>` : "Sejak cadangan data terakhir", "backup", "c-mint", cbWarn ? "warm" : "")}
       </div>
     </section>
   </div>
-  ${cbWarn ? `<div class="alert warn" style="margin-top:14px">Data belum dicadangkan ${cb ? "lebih dari 30 hari" : "sama sekali"}. <a href="#backup">Buka Pencadangan</a>.</div>` : ""}
   <section><h3 class="db-h">Website &amp; PPDB</h3>
     <div class="web-grid">
       <a class="dbc ppdb-card" href="#ppdb">${funnel}<div class="ppdb-body">
@@ -455,7 +454,7 @@ async function tabDashboard(main) {
       </div>
     </div>
   </section>
-  <p class="muted small" style="margin-top:18px">Foto otomatis dikompres di browser dan disimpan di database madrasah. Semua angka diambil dari data tersimpan.</p></div>`;
+  <p class="muted small db-note" style="margin-top:18px">Foto otomatis dikompres di browser dan disimpan di database madrasah. Semua angka diambil dari data tersimpan.</p></div>`;
 }
 
 /* ---------- Tab: CRUD generik ---------- */
