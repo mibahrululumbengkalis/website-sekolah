@@ -1,6 +1,8 @@
 // Lapisan data & login MI Bahrul Ulum — server sendiri (PHP + MySQL di Hostinger).
 // Sengaja meniru API Firebase (Firestore & Auth) yang dulu dipakai, sehingga modul lain tidak perlu diubah.
 const API = new URL("../api/index.php", import.meta.url).href;
+// Alamat lama (GitHub Pages) dialihkan ke domain resmi
+if (/\.github\.io$/.test(location.hostname)) location.replace("https://mibahrululum.id/" + location.pathname.replace(/^\/website-sekolah\/?/, "") + location.search + location.hash);
 
 export const configured = true;
 export const db = { type: "db" };
