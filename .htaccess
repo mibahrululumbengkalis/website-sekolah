@@ -19,3 +19,25 @@ RedirectMatch 404 ^/tests/
     Header set Cache-Control "no-cache"
   </IfModule>
 </FilesMatch>
+
+# ===== Subdomain aplikasi guru (satu folder dengan website utama) =====
+# presensiguru.mibahrululum.id -> presensi.html, portalguru.mibahrululum.id -> guru.html
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP_HOST} ^presensiguru\.mibahrululum\.id$ [NC]
+  RewriteRule ^$ presensi.html [L]
+  RewriteCond %{HTTP_HOST} ^portalguru\.mibahrululum\.id$ [NC]
+  RewriteRule ^$ guru.html [L]
+  # Manifest aplikasi (PWA) tersendiri untuk tiap subdomain
+  RewriteCond %{HTTP_HOST} ^presensiguru\. [NC]
+  RewriteRule ^manifest\.webmanifest$ manifest-presensi.webmanifest [L]
+  RewriteCond %{HTTP_HOST} ^portalguru\. [NC]
+  RewriteRule ^manifest\.webmanifest$ manifest-guru.webmanifest [L]
+  # Alamat lama/tautan relatif diarahkan ke alamat resminya
+  RewriteCond %{HTTP_HOST} !^presensiguru\. [NC]
+  RewriteRule ^presensi\.html$ https://presensiguru.mibahrululum.id/ [R=302,L]
+  RewriteCond %{HTTP_HOST} !^portalguru\. [NC]
+  RewriteRule ^guru\.html$ https://portalguru.mibahrululum.id/ [R=302,L]
+  RewriteCond %{HTTP_HOST} ^(presensiguru|portalguru)\. [NC]
+  RewriteRule ^(index\.html|admin\.html)$ https://mibahrululum.id/$1 [R=302,L]
+</IfModule>

@@ -1,0 +1,31 @@
+{
+  "name": "Presensi Guru MI Bahrul Ulum",
+  "short_name": "Presensi Guru",
+  "description": "Presensi Guru MI Bahrul Ulum",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3fbf7",
+  "theme_color": "#1a7f60",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "icons/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/logo-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
