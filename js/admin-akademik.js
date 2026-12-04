@@ -634,7 +634,7 @@ export function akademikTabs(ctx) {
     };
     main.onclick = async e => {
       const be = e.target.closest("[data-e]"), br = e.target.closest("[data-r]");
-      if (br) { const w = rows.find(x => x.id === br.dataset.r); try { const { sendPasswordResetEmail, auth } = await import("./firebase.js"); await sendPasswordResetEmail(auth, w.email); toast("Tautan reset dikirim ke " + w.email); } catch { toast("Gagal mengirim tautan reset", "err"); } }
+      if (br) { const w = rows.find(x => x.id === br.dataset.r); try { const { sendPasswordResetEmail, auth } = await import("./firebase.js"); await sendPasswordResetEmail(auth, w.email); toast("Kata sandi sementara dibuat untuk " + w.email); } catch (err) { toast(err.message || "Gagal mengatur ulang kata sandi", "err"); } }
       if (be) {
         const w = rows.find(x => x.id === be.dataset.e); const sel = new Set(w.anak || []);
         const m = modal(`<h3>Ubah akun orang tua</h3><form class="form" id="f-we"><label class="f">Nama<input name="nama" required maxlength="100" value="${esc(w.nama)}"></label><label class="f"><input type="checkbox" name="aktif" ${w.aktif ? "checked" : ""}>Akun aktif</label><p class="muted small" style="margin:0">Email: ${esc(w.email || "")}</p>${picker(sel)}
