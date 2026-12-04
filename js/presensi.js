@@ -26,7 +26,7 @@ function viewLogin(msg = "") {
   });
   $("#forgot").addEventListener("click", async () => {
     const em = $("#f-login").email.value.trim(); if (!em) return toast("Isi email terlebih dahulu", "err");
-    try { await sendPasswordResetEmail(auth, em); toast("Tautan reset dikirim ke email."); } catch { toast("Gagal mengirim tautan reset", "err"); }
+    toast("Hubungi admin atau operator madrasah untuk dibuatkan kata sandi sementara.");
   });
 }
 function viewMsg(title, text, out = true) {
