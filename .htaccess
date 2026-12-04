@@ -13,8 +13,8 @@ RedirectMatch 404 ^/tests/
   Header always set X-Frame-Options "SAMEORIGIN"
 </IfModule>
 
-# Service worker & HTML selalu dicek ulang agar pembaruan cepat sampai
-<FilesMatch "(sw\.js|\.html)$">
+# Service worker, HTML, JS & CSS selalu dicek ulang (ETag) agar pembaruan langsung sampai, termasuk lewat CDN
+<FilesMatch "(\.js|\.css|\.html|\.webmanifest)$">
   <IfModule mod_headers.c>
     Header set Cache-Control "no-cache"
   </IfModule>
