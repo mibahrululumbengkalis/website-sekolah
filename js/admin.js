@@ -370,29 +370,92 @@ window.addEventListener("hashchange", () => {
 /* ---------- Tab: Dashboard ---------- */
 async function tabDashboard(main) {
   const c = state.counts; const cf = state.cfg || {};
-  const k = (n, l, i, col) => `<div class="kpi"><span class="kic" style="color:${col}">${ico(i)}</span><b>${n}</b><span>${l}</span></div>`;
   const safe = async (fn, d) => { try { return await fn(); } catch { return d; } };
-  const tgl = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
-  main.innerHTML = `<div class="top"><h1>Dashboard</h1></div><div id="akd"><div class="loading">Memuat data akademik…</div></div>
-    <h3 style="margin:20px 0 10px">Website</h3>
-    <div class="kpis">${k(c.peng, "Pengumuman", "pengumuman", "#2e9f5b")}${k(c.guru, "Guru & staf", "guru", "#2e9f5b")}${k(c.gal, "Foto galeri", "galeri", "#2e9f5b")}${k(c.ppdb, "Total pendaftar PPDB", "ppdb", "#2e9f5b")}${k(c.ppdbBaru, "Pendaftar baru", "ppdb", "#16a34a")}${k(c.pesanBaru, "Pesan belum dibaca", "mail", "#16a34a")}</div>
-    <p class="muted small">Foto otomatis dikompres di browser dan disimpan di database madrasah. Semua angka diambil dari data tersimpan.</p>`;
-  const [siswa, rombel, pres, rapor, kas, peg, cb, hg] = await Promise.all([
+  const wibDate = d => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(d);
+  const tgl = wibDate(new Date()), awal = wibDate(new Date(Date.now() - 20 * 864e5));
+  const num = n => new Intl.NumberFormat("id-ID").format(n);
+  const rpf = n => "Rp " + num(Math.round(n));
+  main.innerHTML = `<div class="db"><div class="top"><h1>Dashboard</h1></div><div class="loading">Memuat ringkasan…</div></div>`;
+  const [siswa, rombel, presR, rapor, kas, peg, cb, hg, ppdbAll] = await Promise.all([
     safe(() => listCol("siswa"), []), safe(() => listCol("rombel"), []),
-    safe(async () => (await getDocs(query(collection(db, "presensi_siswa"), where("tanggal", "==", tgl)))).docs.map(d => d.data()).filter(x => x.siswaId), []),
+    safe(async () => (await getDocs(query(collection(db, "presensi_siswa"), where("tanggal", ">=", awal)))).docs.map(d => d.data()).filter(x => x.siswaId && x.tanggal <= tgl), []),
     safe(() => listCol("rapor"), []), safe(() => listCol("kas"), []), safe(() => listCol("pegawai"), []), safe(() => cadanganTerakhir(), undefined),
-    safe(async () => (await getDocs(query(collection(db, "presensi"), where("tanggal", "==", tgl)))).docs.map(d => d.data()), [])]);
+    safe(async () => (await getDocs(query(collection(db, "presensi"), where("tanggal", "==", tgl)))).docs.map(d => d.data()), []),
+    safe(() => listCol("ppdb"), [])]);
+  const pres = presR.filter(x => x.tanggal === tgl);
   const aktif = siswa.filter(s => (s.status || "aktif") === "aktif"); const L = aktif.filter(s => s.jk === "Laki-laki").length;
   const rbIsi = new Set(pres.map(x => x.rombelId)); const rbAda = rombel.filter(r => aktif.some(s => s.rombelId === r.id));
   const sudah = rbAda.filter(r => rbIsi.has(r.id)).length;
-  const hadir = pres.filter(x => x.kehadiran === "H").length; const pct = pres.length ? Math.round(hadir / pres.length * 100) : 0;
+  const hadir = pres.filter(x => x.kehadiran === "H").length; const pct = pres.length ? Math.round(hadir / pres.length * 100) : null;
   const rp = rapor.filter(r => r.tapel === cf.tapel && r.semester === cf.semester); const pub = rp.filter(r => r.status === "publikasi").length;
   const saldo = kas.reduce((n, r) => n + (r.jenis === "Penerimaan" ? 1 : -1) * (Number(r.jumlah) || 0), 0);
   const ghd = hg.filter(x => x.status === "hadir").length, pegAktif = peg.filter(p => p.aktif).length;
-  const rpf = n => "Rp " + new Intl.NumberFormat("id-ID").format(Math.round(n));
-  $("#akd").innerHTML = `<h3 style="margin:0 0 10px">Akademik hari ini</h3><div class="kpis">${k(aktif.length, `Siswa aktif (L ${L} · P ${aktif.length - L})`, "siswa", "#0f5132")}${k(rombel.length, "Rombel", "rombel", "#0f5132")}
-    ${k(`${sudah}/${rbAda.length}`, rbAda.length - sudah ? `Rombel sudah isi presensi (${rbAda.length - sudah} belum)` : "Rombel sudah isi presensi", "absen", sudah === rbAda.length && rbAda.length ? "#16a34a" : "#d97706")}${k(pres.length ? pct + "%" : "–", `Kehadiran siswa hari ini (${hadir}/${pres.length} tercatat)`, "rekapsiswa", "#0f5132")}
-    ${k(`${pub}/${rp.length}`, "Rapor terpublikasi semester ini", "rapor", "#0f5132")}${k(`${ghd}/${pegAktif}`, "Guru & pegawai hadir hari ini", "presensi", "#0f5132")}${k(rpf(saldo), "Saldo buku kas", "kas", "#0f5132")}${k(cb === undefined ? "–" : cb === null ? "Belum" : cb.hari + " hari", "Sejak cadangan data terakhir", "backup", cb && cb.hari <= 30 ? "#16a34a" : "#d97706")}</div>${cb === null || (cb && cb.hari > 30) ? `<div class="alert warn" style="margin-top:12px">Data belum dicadangkan ${cb ? "lebih dari 30 hari" : "sama sekali"}. <a href="#backup">Buka Pencadangan</a>.</div>` : ""}`;
+
+  // Tren kehadiran siswa: persentase hadir per hari (maks. 12 hari terakhir yang ada catatan)
+  const perHari = {}; for (const x of presR) { const o = perHari[x.tanggal] || (perHari[x.tanggal] = { h: 0, n: 0 }); o.n++; if (x.kehadiran === "H") o.h++; }
+  const hari = Object.keys(perHari).sort().slice(-12);
+  const bars = hari.length
+    ? hari.map(t => { const v = perHari[t].h / perHari[t].n; return `<i style="height:${Math.max(8, Math.round(v * 100))}%" class="${t === tgl ? "now" : v < .8 ? "lo" : ""}" title="${esc(fmtDate(t))}: ${Math.round(v * 100)}% hadir"></i>`; }).join("")
+    : [35, 60, 45, 75, 55, 85, 50, 70, 40, 65].map(h => `<i class="ph" style="height:${h}%"></i>`).join("");
+
+  // Cincin kehadiran guru & pegawai
+  const C = 2 * Math.PI * 50, fr = pegAktif ? Math.min(1, ghd / pegAktif) : 0;
+  const ring = `<svg viewBox="0 0 120 120" class="ring" aria-hidden="true"><circle cx="60" cy="60" r="50" class="ring-bg"/><circle cx="60" cy="60" r="50" class="ring-fg" stroke-dasharray="${(C * fr).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 60 60)"/>${fr > 0 ? "" : `<circle cx="60" cy="10" r="5" class="ring-dot"/>`}</svg>`;
+
+  // Tren pendaftar PPDB 6 bulan terakhir
+  const now = new Date(), bln = [];
+  for (let i = 5; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); bln.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`); }
+  const perBln = bln.map(b => ppdbAll.filter(r => { const t = r.createdAt && r.createdAt.toDate ? r.createdAt.toDate() : null; return t && `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}` === b; }).length);
+  const mx = Math.max(1, ...perBln);
+  const pts = perBln.map((v, i) => [i * 40, 52 - (v / mx) * 44]);
+  const line = pts.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1].toFixed(1)).join(" ");
+  const spark = `<svg viewBox="0 0 200 56" class="spark" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2e9f7f" stop-opacity=".35"/><stop offset="1" stop-color="#2e9f7f" stop-opacity="0"/></linearGradient></defs><path d="${line} L200 56 L0 56 Z" fill="url(#sg)"/><path d="${line}" fill="none" stroke="#2e9f7f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const funnel = `<svg viewBox="0 0 120 130" class="funnel" aria-hidden="true"><path d="M4 4h112l-14 26H18z" fill="#1f5f4a"/><path d="M20 34h80l-13 26H33z" fill="#2c8268"/><path d="M35 64h50l-12 26H47z" fill="#5fbf9f"/><path d="M48 94h24v22l-24 10z" fill="#8fe3c3"/></svg>`;
+  const ppdbPct = c.ppdb ? Math.round(c.ppdbBaru / c.ppdb * 100) : 0;
+
+  const chip = (i, cls) => `<span class="chip ${cls}">${ico(i)}</span>`;
+  const mini = (href, v, l, i, cls, extra = "") => `<a class="dbc mini ${extra}" href="#${href}"><div class="mini-top"><b class="${String(v).replace(/<[^>]*>/g, "").length > 6 || /[a-z]{4,}/i.test(String(v)) ? "sm" : ""}">${v}</b>${chip(i, cls)}</div><span>${l}</span></a>`;
+  const cbV = cb === undefined ? "–" : cb === null ? "Belum" : cb.hari + " hari";
+  const cbWarn = cb === null || (cb && cb.hari > 30);
+  const nama = (state.user && state.user.email) || "";
+
+  main.innerHTML = `<div class="db"><div class="top"><h1>Dashboard</h1></div>
+  <div class="db-row1">
+    <section><h3 class="db-h">Ringkasan</h3>
+      <div class="db-hero">
+        <svg class="hero-wave" viewBox="0 0 400 260" preserveAspectRatio="none" aria-hidden="true"><path d="M140 260C190 190 240 210 290 150S360 60 400 70V260Z" fill="#fff" opacity=".07"/><path d="M60 260C130 220 210 240 270 200S350 130 400 140V260Z" fill="#fff" opacity=".06"/></svg>
+        <div class="hero-greet">Selamat Datang<small>${esc(nama)}${cf.tapel ? ` · TP ${esc(cf.tapel)} ${esc(cf.semester || "")}` : ""}</small></div>
+        <a class="hero-item" href="#kas"><span>Saldo buku kas ${chip("kas", "c-mint")}</span><b>${rpf(saldo)}</b></a>
+        <a class="hero-item" href="#siswa"><span>Siswa aktif ${chip("siswa", "c-mint")}</span><b>${num(aktif.length)} <em>(L: ${L} • P: ${aktif.length - L})</em></b></a>
+      </div>
+    </section>
+    <section><h3 class="db-h">Akademik hari ini</h3>
+      <div class="akd-grid">
+        <a class="dbc ring-card" href="#rekap">${ring}<div class="ring-txt"><span>Guru &amp; pegawai hadir hari ini</span><b>${ghd}/${pegAktif}</b></div></a>
+        <a class="dbc att" href="#rekapsiswa"><div class="att-txt"><span>Kehadiran siswa hari ini</span><b>${pct === null ? "–" : pct + "%"}</b><small>(${hadir}/${pres.length} tercatat)</small></div>${chip("laporan", "c-blue att-ic")}<div class="bars" aria-hidden="true">${bars}</div></a>
+        ${mini("absen", `${sudah}/${rbAda.length}`, rbAda.length - sudah ? `Rombel sudah isi presensi (${rbAda.length - sudah} belum)` : "Rombel sudah isi presensi", "absen", "c-orange")}
+        ${mini("rombel", num(rombel.length), "Rombel", "rombel", "c-mint")}
+        ${mini("rapor", `${pub}/${rp.length}`, "Rapor terpublikasi semester ini", "rapor", "c-coral")}
+        ${mini("backup", cbV, "Sejak cadangan data terakhir", "backup", "c-mint", cbWarn ? "warm" : "")}
+      </div>
+    </section>
+  </div>
+  ${cbWarn ? `<div class="alert warn" style="margin-top:14px">Data belum dicadangkan ${cb ? "lebih dari 30 hari" : "sama sekali"}. <a href="#backup">Buka Pencadangan</a>.</div>` : ""}
+  <section><h3 class="db-h">Website &amp; PPDB</h3>
+    <div class="web-grid">
+      <a class="dbc ppdb-card" href="#ppdb">${funnel}<div class="ppdb-body">
+        <div class="ppdb-row"><div><span>Total pendaftar PPDB</span><b>${num(c.ppdb)}</b></div>${spark}</div>
+        <div class="db-prog" title="${ppdbPct}% masih berstatus baru"><i style="width:${ppdbPct}%"></i></div>
+        <div><span>Pendaftar baru</span><b>${num(c.ppdbBaru)}</b></div></div></a>
+      <div class="web-minis">
+        ${mini("pengumuman", num(c.peng), "Pengumuman", "pengumuman", "c-mint")}
+        ${mini("guru", num(c.guru), "Guru &amp; staf", "guru", "c-orange")}
+        ${mini("galeri", num(c.gal), "Foto galeri", "galeri", "c-blue")}
+        ${mini("pesan", num(c.pesanBaru), "Pesan belum dibaca", "mail", "c-blue")}
+      </div>
+    </div>
+  </section>
+  <p class="muted small" style="margin-top:18px">Foto otomatis dikompres di browser dan disimpan di database madrasah. Semua angka diambil dari data tersimpan.</p></div>`;
 }
 
 /* ---------- Tab: CRUD generik ---------- */
