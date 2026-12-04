@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS = {
   heroSub: "Madrasah Ibtidaiyah Bahrul Ulum berkomitmen memberikan pendidikan berkualitas berbasis nilai-nilai Islam, teknologi modern, dan lingkungan Islami untuk siswa di Desa Senderak.",
   heroGambar: "",
   subjudul: "Madrasah Ibtidaiyah",
-  warnaUtama: "#1b4398", warnaAksen: "#f5b82e",
+  warnaUtama: "#1a7f60", warnaAksen: "#7fdcb7",
   logo: "",
   sambutanNama: "Kepala Madrasah",
   sambutanJudul: "Mewujudkan Pendidikan Dasar yang Islami dan Berkualitas",
