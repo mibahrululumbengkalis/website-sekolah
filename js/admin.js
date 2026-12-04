@@ -309,8 +309,9 @@ async function shell() {
       return `<div class="mg ${on ? "open" : ""}" data-g="${esc(gl)}"><button type="button" class="mg-h" title="${esc(gl)}">${ico(gi)}<span>${gl}</span>${nb ? `<span class="cnt">${nb}</span>` : ""}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       <div class="mg-b">${ks.map(k => `<a href="#${k}" data-t="${k}" class="${state.tab === k ? "on" : ""}"><span>${(TABS.find(t => t[0] === k) || [])[1]}</span>${badge(k)}</a>`).join("")}</div></div>`; }).join("")}</nav>
     <div class="foot-links"><a href="index.html" target="_blank" rel="noopener" title="Lihat website">${ico("ext")}<span>Lihat website</span></a>${state.canGuru ? `<a href="guru.html" title="Portal Guru">${ico("guru")}<span>Portal Guru</span></a>` : ""}<a href="#" id="logout" title="Keluar">${ico("out")}<span>Keluar</span></a></div></aside>
+    <button type="button" class="edge-toggle" id="coll" aria-label="Ciutkan menu" title="Ciutkan / lebarkan menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
     <div class="scrim" id="scrim"></div>
-    <div class="content"><header class="topbar"><button class="menu-btn" id="menu" aria-label="Menu">${ico("menu")}</button><button class="collapse-btn" id="coll" aria-label="Ciutkan menu" title="Ciutkan / lebarkan menu">${ico("menu")}</button><span class="sp"></span>${tpHTML()}
+    <div class="content"><header class="topbar"><button class="menu-btn" id="menu" aria-label="Menu">${ico("menu")}</button><span class="sp"></span>${tpHTML()}
       <span class="datepill">${ico("presensi")}<span>${esc(tglStr)}</span></span>
       <span class="avatar" title="${esc(mail)}">${esc(mail.charAt(0).toUpperCase())}</span></header>
     <main class="main" id="main"></main></div></div>
@@ -319,13 +320,15 @@ async function shell() {
   wireTP(); wireBnav(groups);
   const side = $("#side"), scrim = $("#scrim"), shellEl = $(".shell");
   try { if (localStorage.getItem("mibu-side") === "min") shellEl.classList.add("min"); } catch {}
-  $("#coll").addEventListener("click", () => { shellEl.classList.toggle("min"); try { localStorage.setItem("mibu-side", shellEl.classList.contains("min") ? "min" : "full"); } catch {} });
+  const coll = $("#coll"), syncColl = () => { const m = shellEl.classList.contains("min"); coll.setAttribute("aria-label", m ? "Lebarkan menu" : "Ciutkan menu"); coll.setAttribute("aria-expanded", m ? "false" : "true"); };
+  syncColl();
+  coll.addEventListener("click", () => { shellEl.classList.toggle("min"); syncColl(); try { localStorage.setItem("mibu-side", shellEl.classList.contains("min") ? "min" : "full"); } catch {} });
   const closeNav = () => { side.classList.remove("open"); scrim.classList.remove("on"); };
   $("#menu").addEventListener("click", () => { side.classList.add("open"); scrim.classList.add("on"); });
   scrim.addEventListener("click", closeNav);
   side.addEventListener("click", e => {
     const h = e.target.closest(".mg-h");
-    if (h && shellEl.classList.contains("min") && window.innerWidth > 900) { shellEl.classList.remove("min"); try { localStorage.setItem("mibu-side", "full"); } catch {} h.parentElement.classList.add("open"); openGrp.add(h.parentElement.dataset.g); return; }
+    if (h && shellEl.classList.contains("min") && window.innerWidth > 900) { shellEl.classList.remove("min"); syncColl(); try { localStorage.setItem("mibu-side", "full"); } catch {} h.parentElement.classList.add("open"); openGrp.add(h.parentElement.dataset.g); return; }
     if (h) { const g = h.parentElement; g.classList.toggle("open"); const n = g.dataset.g; g.classList.contains("open") ? openGrp.add(n) : openGrp.delete(n); return; }
     if (e.target.closest("a[data-t]")) closeNav();
   });
