@@ -1,0 +1,21 @@
+# Lindungi berkas internal repositori yang ikut ter-deploy dari Git
+RedirectMatch 404 /\.git
+RedirectMatch 404 ^/docs/
+RedirectMatch 404 ^/tests/
+<FilesMatch "\.(md|sql|rules|sh)$">
+  Require all denied
+</FilesMatch>
+
+# Keamanan dasar
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "SAMEORIGIN"
+</IfModule>
+
+# Service worker & HTML selalu dicek ulang agar pembaruan cepat sampai
+<FilesMatch "(sw\.js|\.html)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache"
+  </IfModule>
+</FilesMatch>

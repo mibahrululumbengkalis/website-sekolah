@@ -1,0 +1,3 @@
+# Konfigurasi server (kata sandi database) — hanya ada di server, jangan pernah di-commit
+api/lib/config.local.php
+mibu-config.php
