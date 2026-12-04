@@ -168,14 +168,12 @@ function viewLogin(msg = "") {
   });
   $("#forgot").addEventListener("click", async () => {
     const em = $("#f-login").email.value.trim(); if (!em) return toast("Isi email terlebih dahulu", "err");
-    try { await sendPasswordResetEmail(auth, em); toast("Tautan reset dikirim ke email."); } catch (e) { toast("Gagal mengirim tautan reset", "err"); }
+    toast("Hubungi admin atau operator madrasah untuk dibuatkan kata sandi sementara.");
   });
 }
 function viewDenied(user) {
-  root.innerHTML = `<div class="login"><div class="card card-body"><h2>Akun belum terdaftar</h2><p>Akun ini belum memiliki akses (admin atau guru aktif). Hubungi admin madrasah. Jika Anda admin, buat dokumen berikut:</p>
-    <p>Buat dokumen di Firestore: koleksi <code>admins</code>, Document ID berikut:</p>
+  root.innerHTML = `<div class="login"><div class="card card-body"><h2>Akun belum terdaftar</h2><p>Akun ini belum memiliki akses (admin atau guru aktif). Hubungi admin madrasah dan sebutkan kode akun berikut:</p>
     <p><code style="word-break:break-all;user-select:all">${esc(user.uid)}</code></p>
-    <p class="muted small">Isi field bebas (mis. <code>nama</code> = nama Anda). Setelah itu muat ulang halaman.</p>
     <button class="btn btn-ghost" id="out">Keluar</button></div></div>`;
   $("#out").addEventListener("click", () => signOut(auth));
 }
@@ -373,7 +371,7 @@ async function tabDashboard(main) {
   main.innerHTML = `<div class="top"><h1>Dashboard</h1></div><div id="akd"><div class="loading">Memuat data akademik…</div></div>
     <h3 style="margin:20px 0 10px">Website</h3>
     <div class="kpis">${k(c.peng, "Pengumuman", "pengumuman", "#2e9f5b")}${k(c.guru, "Guru & staf", "guru", "#2e9f5b")}${k(c.gal, "Foto galeri", "galeri", "#2e9f5b")}${k(c.ppdb, "Total pendaftar PPDB", "ppdb", "#2e9f5b")}${k(c.ppdbBaru, "Pendaftar baru", "ppdb", "#16a34a")}${k(c.pesanBaru, "Pesan belum dibaca", "mail", "#16a34a")}</div>
-    <p class="muted small">Foto otomatis dikompres di browser dan disimpan di Firestore (tanpa Firebase Storage). Semua angka diambil dari data tersimpan.</p>`;
+    <p class="muted small">Foto otomatis dikompres di browser dan disimpan di database madrasah. Semua angka diambil dari data tersimpan.</p>`;
   const [siswa, rombel, pres, rapor, kas, peg, cb, hg] = await Promise.all([
     safe(() => listCol("siswa"), []), safe(() => listCol("rombel"), []),
     safe(async () => (await getDocs(query(collection(db, "presensi_siswa"), where("tanggal", "==", tgl)))).docs.map(d => d.data()).filter(x => x.siswaId), []),
