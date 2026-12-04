@@ -186,7 +186,8 @@ const TABS = [["dashboard", "Dashboard"], ["berita", "Berita"], ["pengumuman", "
   ["mapel", "Mata Pelajaran"], ["nilai", "Input Nilai"], ["rapor", "Rapor"], ["kas", "Buku Kas"], ["anggaran", "Anggaran"], ["realisasi", "Realisasi Anggaran"], ["akad", "Pengaturan Akademik"], ["tenaga", "Data Tenaga"], ["kurikulum", "Kurikulum"], ["jadwal", "Jadwal Pelajaran"], ["jurnal", "Jurnal Mengajar"], ["tugas", "Tugas & Asesmen"], ["kegiatan", "Kegiatan"], ["backup", "Pencadangan"],
   ["laporan", "Laporan Ringkas"], ["persetujuan", "Persetujuan Rapor"], ["wali", "Akun Orang Tua"], ["info_ortu", "Info Orang Tua"], ["aset", "Inventaris Aset"], ["aset_log", "Aktivitas Aset"]];
 const MENU = [
-  ["Website", "dashboard", ["dashboard", "berita", "pengumuman", "slider", "guru", "galeri", "fasilitas", "program", "ppdb", "pesan", "pengaturan"]],
+  ["Dashboard", "dashboard", ["dashboard"]],
+  ["Website", "berita", ["berita", "pengumuman", "slider", "guru", "galeri", "fasilitas", "program", "ppdb", "pesan", "pengaturan"]],
   ["Presensi Guru", "presensi", ["presensi", "rekap", "pegawai", "presensiset"]],
   ["Kesiswaan", "siswa", ["siswa", "rombel", "naik", "absen", "rekapsiswa", "wali", "info_ortu"]],
   ["Akademik", "mapel", ["mapel", "kurikulum", "jadwal", "jurnal", "tugas", "nilai", "rapor", "persetujuan", "kegiatan", "akad"]],
@@ -302,7 +303,8 @@ async function shell() {
   const tglStr = new Intl.DateTimeFormat("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" }).format(new Date());
   const mail = (state.user && state.user.email) || "Admin";
   root.innerHTML = `<div class="shell"><aside class="side" id="side"><div class="brand-a"><img src="icons/logo-192.png" alt=""><h2>${state.admin ? "Admin" : "Panel"} MI Bahrul Ulum</h2></div>
-    <nav>${MENU.map(([gl, gi, ks0]) => { const ks = ks0.filter(allowed); if (!ks.length) return ""; const on = ks.includes(state.tab) || openGrp.has(gl); if (ks.includes(state.tab)) openGrp.add(gl);
+    <nav>${MENU.map(([gl, gi, ks0]) => { const ks = ks0.filter(allowed); if (!ks.length) return "";
+      if (ks0.length === 1 && ks[0] === gi) return `<div class="mg mg-solo-w" data-g="${esc(gl)}"><a href="#${ks[0]}" data-t="${ks[0]}" class="mg-h mg-solo ${state.tab === ks[0] ? "on" : ""}" title="${esc(gl)}">${ico(gi)}<span>${gl}</span></a></div>`; const on = ks.includes(state.tab) || openGrp.has(gl); if (ks.includes(state.tab)) openGrp.add(gl);
       const nb = ks.reduce((n, k) => n + (k === "ppdb" ? c.ppdbBaru || 0 : k === "pesan" ? c.pesanBaru || 0 : 0), 0);
       return `<div class="mg ${on ? "open" : ""}" data-g="${esc(gl)}"><button type="button" class="mg-h" title="${esc(gl)}">${ico(gi)}<span>${gl}</span>${nb ? `<span class="cnt">${nb}</span>` : ""}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       <div class="mg-b">${ks.map(k => `<a href="#${k}" data-t="${k}" class="${state.tab === k ? "on" : ""}"><span>${(TABS.find(t => t[0] === k) || [])[1]}</span>${badge(k)}</a>`).join("")}</div></div>`; }).join("")}</nav>
