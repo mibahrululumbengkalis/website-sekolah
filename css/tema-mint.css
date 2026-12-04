@@ -1,0 +1,51 @@
+/* =====================================================================
+   Tema hijau mint lembut untuk website publik (index.html).
+   Panel admin, portal guru, dan presensi tidak memakai berkas ini.
+   Ubah warna utama cukup di blok variabel di bawah.
+   ===================================================================== */
+:root, body.pub {
+  --mint-50: #f3fbf7;
+  --mint-100: #e6f7ef;
+  --mint-200: #cdeedd;
+  --mint-300: #a6dcc3;
+  --mint-400: #6fc7a3;
+  --mint-600: #1a7f60;   /* warna utama: cukup kontras untuk teks & tombol */
+  --mint-700: #13684e;
+  --mint-900: #0f3b2c;
+  --pri: var(--mint-600);
+  --acc: #7fdcb7;
+  --ok: #1f9a6c;
+  --bg: var(--mint-50);
+  --line: #d6efe2;
+  --ink: var(--mint-900);
+  --mute: #557064;
+  --pri-l: var(--mint-100);
+  --pri-d: var(--mint-700);
+  --acc-d: #4fc79a;
+  --dark: #154d3b;
+  --shadow: 0 8px 28px rgba(26, 127, 96, .09);
+}
+
+/* ---------------- Website publik ---------------- */
+body.pub { background: #fff; color: var(--ink); }
+body.pub .site-header { background: rgba(255, 255, 255, .96); border-bottom-color: var(--line); }
+.nav > a:not(.btn), .dd-btn, .nav .dd-top { color: #2f5a49; }
+.btn-acc, .btn-gold, .badge.acc { color: var(--mint-900); }
+.btn-outl { border-color: var(--mint-300); }
+.hero2 { background: linear-gradient(110deg, #e8f8f0 0%, #f1fbf6 45%, #dff5ea 100%); }
+.h2img, .h2pic { background: var(--mint-200); }
+.h2ph { background: linear-gradient(135deg, var(--mint-200), var(--mint-100)); }
+.hero2 .dots button { background: var(--mint-300); }
+.h2p, .fi span { color: #3d5a4c; }
+.fi b { color: #1d4f3c; }
+.fnum.n1 { background: var(--mint-100); }
+body.pub .section.alt { background: var(--mint-50); }
+body.pub .stat .ic { background: var(--mint-100); }
+body.pub .site-footer { background: var(--mint-100); color: var(--ink); }
+body.pub .copy { border-top-color: var(--mint-300); color: #3b5a4b; }
+.dgrid { background-image: radial-gradient(var(--mint-300) 1.6px, transparent 1.7px); }
+.dplus { color: var(--mint-300); }
+.dia { border-color: var(--mint-200); }
+body.pub.home.scrolled .site-header { box-shadow: 0 4px 18px rgba(20, 91, 60, .08); }
+.dark-sec { background: linear-gradient(135deg, #165f48, #1f7d60); }
+.hero { background: linear-gradient(135deg, #165f48, #1f7d60); }
