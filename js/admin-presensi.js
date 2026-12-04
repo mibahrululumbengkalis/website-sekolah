@@ -189,7 +189,7 @@ export function presensiTabs(ctx) {
       if (br) {
         const p = rows.find(x => x.id === br.dataset.r);
         if (!p.email) return toast("Email tidak tersedia", "err");
-        try { await sendPasswordResetEmail(auth, p.email); toast("Tautan reset dikirim ke " + p.email); } catch { toast("Gagal mengirim tautan reset", "err"); }
+        try { await sendPasswordResetEmail(auth, p.email); toast("Kata sandi sementara dibuat untuk " + p.email); } catch (err) { toast(err.message || "Gagal mengatur ulang kata sandi", "err"); }
       }
       if (be) {
         const p = rows.find(x => x.id === be.dataset.e);
@@ -239,7 +239,7 @@ export function presensiTabs(ctx) {
         <p class="muted small" style="margin:0">Verifikasi lokasi dilakukan di aplikasi guru dan dapat dikelabui dengan aplikasi lokasi palsu. Jarak dan akurasi GPS disimpan sebagai bahan pemeriksaan.</p></div></div>
       <button class="btn" type="submit">Simpan pengaturan</button></form>
       <div class="settings-grp" style="margin-top:22px"><h3>Pembersihan foto selfie</h3>
-        <p class="muted small">Foto selfie memuat data pribadi guru dan memakai kuota penyimpanan Firestore. Hapus foto yang sudah tidak diperlukan (catatan presensi tetap tersimpan).</p>
+        <p class="muted small">Foto selfie memuat data pribadi guru dan memakai ruang penyimpanan server. Hapus foto yang sudah tidak diperlukan (catatan presensi tetap tersimpan).</p>
         <div class="acts"><label class="f" style="margin:0">Hapus foto lebih lama dari (hari)<input type="number" id="hari" value="60" min="7" style="width:120px"></label><button class="btn btn-danger" id="clean" style="align-self:end">Hapus foto lama</button></div></div>`;
     $("#gps").onclick = () => {
       if (!navigator.geolocation) return toast("GPS tidak didukung", "err");
